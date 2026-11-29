@@ -83,6 +83,10 @@ static bool new_game_launch(Persistence *p, Game *game, UI *ui, Gfx *gfx,
     (void)new_game_open_save(p, ui, gfx);
     return false;
   }
+  if (!discard_failed_save && !games_browser_verify_departing(p,false)) {
+    (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);
+    return false;
+  }
   victory_animation_reset();
   return start_new_game_with_ui(p, game, ui, gfx);
 }

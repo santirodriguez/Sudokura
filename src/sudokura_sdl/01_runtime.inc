@@ -998,19 +998,26 @@ static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
   ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
   if (!slot->present) return true;
   if (slot->value.session.status != SESSION_ACTIVE) return persistence_flush(p);
+  if (p->capture_failed || p->keep_pending_mask || !persistence_flush(p))
+    return false;
   bool unstarted=!slot->value.started;
   if (unstarted) {
-    /* Dropping unstarted work must not manufacture an Interrupted result.
-       Preserve the live source if its checked profile write fails. */
-    if (p->capture_failed || p->keep_pending_mask || !persistence_flush(p))
-      return false;
-    ProfileSlot previous=*slot;
-    memset(slot,0,sizeof(*slot));
-    save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,now_ms());
-    if (!persistence_flush(p)) {
-      *slot=previous;
+    /* Publish a cleared hot pointer only after the checked write. Neither
+       pencil work nor an untouched board is a scored Interrupted attempt. */
+    ProfileData previous=p->profile, candidate=previous;
+    memset(daily?&candidate.daily:&candidate.normal,0,sizeof(ProfileSlot));
+    if (profile_save_runtime_verified(p->profile_path,p->profile_backup_path,
+                                      &candidate)!=STORE_OK) {
+      /* On a failed rename acknowledgement, only restore recognized bytes.
+         The previous live snapshot remains available for a later Retry. */
+      (void)profile_restore_runtime_activation(p->profile_path,&previous,&candidate);
+      uint64_t failed_at=now_ms();
+      save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,failed_at);
+      save_policy_record_result(&p->save_policy,STORE_IO_ERROR,failed_at);
       return false;
     }
+    p->profile=candidate;
+    p->game_cache[daily?1:0].valid=false;
   } else {
     if (slot->revision==UINT64_MAX) return false;
     ProfileSlot terminal=*slot;

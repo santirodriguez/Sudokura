@@ -662,18 +662,26 @@ static bool games_browser_save_hot(Persistence *p, bool daily) {
   return true;
 }
 
-/* The replacement gate requires both the exact archive and hot pointer. */
+/* A retained flag is not proof that the exact live revision is durable. */
+static bool games_browser_verify_departing(Persistence *p, bool daily) {
+  const ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
+  if (!slot->present || slot->value.session.status!=SESSION_ACTIVE ||
+      !slot->value.explicitly_saved) return true;
+  ProfileData disk;
+  return slot->retained &&
+      game_library_verify_retained_snapshot(p->profile_directory,slot)==STORE_OK &&
+      profile_load_file(p->profile_path,&disk)==STORE_OK &&
+      profile_encoded_equal(&disk,&p->profile);
+}
+
 static bool games_browser_save_departing(Persistence *p, bool daily) {
   if (!p || p->capture_failed ||
       !games_browser_save_hot(p,daily) || !persistence_flush(p) ||
       p->capture_failed || p->keep_pending_mask ||
       save_policy_dirty(&p->save_policy)) return false;
   const ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
-  ProfileData disk;
-  return slot->retained && slot->value.explicitly_saved &&
-      game_library_verify_retained_snapshot(p->profile_directory,slot)==STORE_OK &&
-      profile_load_file(p->profile_path,&disk)==STORE_OK &&
-      profile_encoded_equal(&disk,&p->profile);
+  return slot->present && slot->retained && slot->value.explicitly_saved &&
+      games_browser_verify_departing(p,daily);
 }
 
 static bool games_browser_save_current(Persistence *p, Game *game, UI *ui,
@@ -823,6 +831,7 @@ static bool games_browser_retain_daily_for_rollover(Persistence *p) {
   if (!slot->present) return true;
   if (!game_attempt_id_valid(slot->attempt_id)) return false;
   if (!slot->retained && !games_browser_save_hot(p, true)) return false;
+  if (!games_browser_verify_departing(p,true)) return false;
   GameLibraryRecord saved;
   if (game_library_load(p->profile_directory, slot->attempt_id, &saved) != STORE_OK)
     return false;
@@ -1282,6 +1291,10 @@ static bool games_browser_activate_bound(Persistence *p, Game *game, UI *ui,
       return false;
     }
   }
+  if (!same_attempt && !games_browser_verify_departing(p,daily)) {
+    (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);
+    return false;
+  }
   /* A newer record of this same attempt is reconciled without Discard. */
   if (same_attempt) {
     if (game_library_load(p->profile_directory,target.id,&target)!=STORE_OK ||
@@ -1559,7 +1572,11 @@ static bool games_browser_replay_preflight(
   for (int i=0;i<2;++i) {
     bool daily=journey_auto_daily(p);
     const ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
-    if (!journey_slot_unsaved_active(slot)) return true;
+    if (!journey_slot_unsaved_active(slot)) {
+      if (games_browser_verify_departing(p,false)) return true;
+      games_browser_replay_error(gfx,ui);
+      return false;
+    }
     if (games_browser_replay_keep_required(slot)) {
       (void)games_browser_replay_offer_for_slot(p,ui,gfx,binding,
                APP_MODAL_REPLAY_KEEP,true,daily);
@@ -1569,6 +1586,10 @@ static bool games_browser_replay_preflight(
       games_browser_replay_error(gfx,ui);
       return false;
     }
+  }
+  if (!games_browser_verify_departing(p,false)) {
+    games_browser_replay_error(gfx,ui);
+    return false;
   }
   return true;
 }
@@ -1875,7 +1896,7 @@ static bool games_browser_pending_accepted(
     (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_GAMES_ACTION_FAILED);
     return false;
   }
-  return games_browser_replay_confirmed(p,game,ui,gfx,expected,true);
+  return games_browser_replay_confirmed(p,game,ui,gfx,expected,false);
 }
 
 /* A decision is accepted only for both the same selected source and
