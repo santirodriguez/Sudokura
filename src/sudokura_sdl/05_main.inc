@@ -2820,7 +2820,7 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
        game_library_load(root,id,&archived)==STORE_NOT_FOUND;
   }
   ui_modal_invalidate();
-  if (ui.screen==SCR_GAMES) games_browser_close(p,&game,&ui);
+  if (ui.screen==APP_SCREEN_GAMES) games_browser_close(p,&game,&ui);
   if (home_daily_scan.active) home_daily_cancel();
   journey_switch=(JourneySwitch){0};
   home_daily_intent.active=false;home_daily_rollover.active=false;
