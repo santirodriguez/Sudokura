@@ -2541,6 +2541,70 @@ static void journey_smoke_request_target(Persistence *p,Game *game,UI *ui,
     home_daily_scan_pump(p,game,ui,gfx);
 }
 
+/* A saved target may already occupy its own hot slot. Loading it must
+   still protect an unrelated pencil-only working copy in the other mode.
+   Exercise the actual browser, not just its keep predicate. */
+static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
+                                     Gfx *gfx,GameAttemptId id,bool daily) {
+  int cell=-1;
+  for (int i=0;i<81;++i) if (!game->fixed[i]) {cell=i;break;}
+  if (cell<0 || !ui->session_open || ui->is_daily==daily ||
+      !apply_player_input(game,ui,cell/9,cell%9,7,true) ||
+      ui->attempt_started || !checkpoint_current_session(p,game,ui) ||
+      !go_home_checked(p,game,ui,gfx)) return false;
+  const ProfileSlot *other=daily?&p->profile.normal:&p->profile.daily;
+  GameAttemptId leaving=other->attempt_id;
+  ProfileData previous;
+  if (!journey_slot_needs_keep(other) ||
+      profile_load_file(p->profile_path,&previous)!=STORE_OK ||
+      !profile_encoded_equal(&previous,&p->profile)) return false;
+  /* The same-slot Normal New gate must also protect a note-only board. */
+  if (!ui->is_daily) {
+    home_new_game(p,game,ui,gfx);
+    if (!ui_modal.active || ui_modal.request.action!=APP_MODAL_NEW_KEEP)
+      return false;
+    ui_modal_select(0);
+    if (ui_modal.active || ui_modal_has_pending() ||
+        !profile_encoded_equal(&previous,&p->profile)) return false;
+  }
+  if (!games_browser_open_focused(p,game,ui,gfx,id,false)) return false;
+  for (int i=0;i<16 && games_browser.scanning;++i)
+    (void)games_browser_scan_pump(p,gfx);
+  if (games_browser.scanning || games_browser.selected>=games_browser.count ||
+      !game_attempt_id_equal(games_browser.rows[games_browser.selected].entry.id,id))
+    return false;
+  for (int attempt=0;attempt<2;++attempt) {
+    if (games_browser_activate(p,game,ui,gfx) || !ui_modal.active ||
+        ui_modal.request.action!=APP_MODAL_LOAD_KEEP) return false;
+    ui_modal_select(attempt?2u:0u);
+    if (!attempt) {
+      if (ui_modal.active || ui_modal_has_pending() ||
+          !profile_encoded_equal(&previous,&p->profile)) return false;
+    } else {
+      AppModalResult choice={0};
+      if (!ui_modal_take_result(&choice) ||
+          !games_browser_load_chosen(p,game,ui,gfx,&choice)) return false;
+      /* Deferred selection is one-shot even after the browser is closed. */
+      if (games_browser_load_chosen(p,game,ui,gfx,&choice)) return false;
+    }
+  }
+  ProfileData disk;
+  GameLibraryRecord absent;
+  if (ui->screen!=SCR_PLAY || !ui->session_open || ui->is_daily!=daily ||
+      !game_attempt_id_equal(p->active_attempt_id,id) || other->present ||
+      game_library_load(p->profile_directory,leaving,&absent)!=STORE_NOT_FOUND ||
+      profile_load_file(p->profile_path,&disk)!=STORE_OK ||
+      !profile_encoded_equal(&disk,&p->profile) ||
+      disk.result_count!=previous.result_count) return false;
+  /* Reopen the current attempt itself: it must Resume without a Keep gate. */
+  if (!games_browser_open_focused(p,game,ui,gfx,id,false)) return false;
+  for (int i=0;i<16 && games_browser.scanning;++i)
+    (void)games_browser_scan_pump(p,gfx);
+  return !games_browser.scanning && games_browser_activate(p,game,ui,gfx) &&
+      !ui_modal.active && ui->screen==SCR_PLAY &&
+      game_attempt_id_equal(p->active_attempt_id,id) && !ui->attempt_started;
+}
+
 /* Run only on disposable profiles. Drive the same Home, modal and deferred
    handlers used by pointer, keyboard and semantic commands. */
 static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
@@ -2743,8 +2807,9 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
     if (ok) {
       p->profile=disk;p->game_cache[0].valid=p->game_cache[1].valid=false;
       persistence_refresh_normal(p);
-      app_state_init(&ui);restore_saved_session(p,&game,&ui,daily);
-      ok=ui.session_open && !ui.attempt_started && ui.is_daily==daily &&
+      stage="load saved target through the other-mode keep gate";
+      ok=journey_smoke_load_saved(p,&game,&ui,gfx,id,daily) &&
+         ui.session_open && !ui.attempt_started && ui.is_daily==daily &&
          game_attempt_id_equal(p->active_attempt_id,id) &&
          game.notes[cell]==original.value.session.game.notes[cell] &&
          ui.undo_count==original.value.undo_count && ui.redo_count==original.value.redo_count;
@@ -2755,6 +2820,7 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
        game_library_load(root,id,&archived)==STORE_NOT_FOUND;
   }
   ui_modal_invalidate();
+  if (ui.screen==SCR_GAMES) games_browser_close(p,&game,&ui);
   if (home_daily_scan.active) home_daily_cancel();
   journey_switch=(JourneySwitch){0};
   home_daily_intent.active=false;home_daily_rollover.active=false;

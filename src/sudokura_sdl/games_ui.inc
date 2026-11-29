@@ -1257,10 +1257,15 @@ static bool games_browser_activate_bound(Persistence *p, Game *game, UI *ui,
       return false;
     }
   }
-  if (same_attempt && !prefer_record) {
-    bool play_current = ui->prev_screen == SCR_PLAY && ui->session_open &&
-                        ui->is_daily == daily &&
-                        game_attempt_id_equal(p->active_attempt_id, target.id);
+  const ProfileSlot *other=daily?&p->profile.normal:&p->profile.daily;
+  bool play_current = ui->prev_screen == SCR_PLAY && ui->session_open &&
+                      ui->is_daily == daily &&
+                      game_attempt_id_equal(p->active_attempt_id, target.id);
+  /* Resuming the board already open is not a replacement. A matching
+     destination hot slot, however, may still leave unrelated work in the
+     other mode; resolve that working copy before changing the live board. */
+  if (same_attempt && !prefer_record &&
+      (play_current || !journey_slot_unsaved_active(other))) {
     games_browser_close(p, game, ui);
     if (!play_current) restore_saved_session(p, game, ui, daily);
     return true;
@@ -1274,7 +1279,6 @@ static bool games_browser_activate_bound(Persistence *p, Game *game, UI *ui,
                                     APP_MODAL_LOAD_CHECKPOINT);
       return false;
     }
-    const ProfileSlot *other=daily?&p->profile.normal:&p->profile.daily;
     if (journey_slot_unsaved_active(other)) {
       if (journey_slot_needs_keep(other)) {
         (void)games_browser_load_offer(p,ui,gfx,expected,!daily,APP_MODAL_LOAD_KEEP);
@@ -1294,6 +1298,13 @@ static bool games_browser_activate_bound(Persistence *p, Game *game, UI *ui,
   if (!same_attempt && !games_browser_verify_departing(p,daily)) {
     (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);
     return false;
+  }
+  /* The other-mode gate can finish without replacing the destination.
+     A hot-only target has no archive to load and must resume in place. */
+  if (same_attempt && !prefer_record) {
+    games_browser_close(p,game,ui);
+    restore_saved_session(p,game,ui,daily);
+    return true;
   }
   /* A newer record of this same attempt is reconciled without Discard. */
   if (same_attempt) {
