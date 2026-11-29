@@ -96,12 +96,12 @@ static void new_game_after_saved(Persistence *p, Game *game, UI *ui,
   }
   const ProfileSlot *slot = &p->profile.normal;
   const SessionState *saved = profile_slot_session(slot);
-  if (!saved || !slot->value.started) {
-    (void)new_game_launch(p, game, ui, gfx, false);
-  } else if (slot->value.explicitly_saved) {
+  if (journey_slot_needs_keep(slot)) {
+    (void)new_game_open_keep(p, ui, gfx);
+  } else if (saved && slot->value.started && slot->value.explicitly_saved) {
     (void)new_game_open_confirm(p, ui, gfx);
   } else {
-    (void)new_game_open_keep(p, ui, gfx);
+    (void)new_game_launch(p, game, ui, gfx, false);
   }
 }
 
@@ -148,14 +148,15 @@ static void new_game_dispatch(Persistence *p, Game *game, UI *ui, Gfx *gfx,
       new_game_after_saved(p, game, ui, gfx);
   } else if (result->action == APP_MODAL_NEW_KEEP) {
     if (result->button == 1u) {
-      bool retained = games_browser_save_hot(p, false);
+      if (!journey_slot_needs_keep(&p->profile.normal)) return;
+      bool retained = games_browser_save_departing(p, false);
       if (retained && new_game_ready(p))
         (void)new_game_launch(p, game, ui, gfx, false);
       else
         (void)new_game_open_keep_retry(p, ui, gfx);
     } else if (result->button == 2u) {
-      if (new_game_ready(p) && p->profile.normal.present &&
-          !p->profile.normal.value.explicitly_saved && journey_interrupt_slot(p,ui,false))
+      if (new_game_ready(p) && journey_slot_needs_keep(&p->profile.normal) &&
+          journey_interrupt_slot(p,ui,false))
         (void)new_game_launch(p, game, ui, gfx, false);
       else
         new_game_after_saved(p, game, ui, gfx);
@@ -163,7 +164,7 @@ static void new_game_dispatch(Persistence *p, Game *game, UI *ui, Gfx *gfx,
   } else if (result->action == APP_MODAL_NEW_KEEP_RETRY &&
              result->button == 1u) {
     bool saved = persistence_retry_current(p, game, ui);
-    if (saved && new_game_ready(p) && p->profile.normal.retained)
+    if (saved && games_browser_save_departing(p,false) && new_game_ready(p))
       (void)new_game_launch(p, game, ui, gfx, false);
     else
       (void)new_game_open_keep_retry(p, ui, gfx);

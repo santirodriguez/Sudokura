@@ -310,25 +310,61 @@ static bool journey_continue_daily(const Persistence *p) {
        p->profile.normal.value.session.status!=SESSION_ACTIVE);
 }
 
-static bool journey_switch_target_daily;
-static bool journey_switch_source_daily;
-static bool journey_switch_rollover;
-static GameAttemptId journey_switch_id;
-static uint64_t journey_switch_revision;
-static bool journey_other_auto_offer(Persistence *p,UI *ui,Gfx *gfx,bool target_daily) {
-  ProfileSlot *other=target_daily?&p->profile.normal:&p->profile.daily;
-  if (!other->present || other->value.explicitly_saved || other->value.session.status!=SESSION_ACTIVE) return false;
-  if (!other->value.started) {
-    if(journey_interrupt_slot(p,ui,!target_daily))return false;
-    (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);return true;
-  }
-  journey_switch_target_daily=target_daily;
-  journey_switch_source_daily=!target_daily;journey_switch_rollover=false;
-  journey_switch_id=other->attempt_id;journey_switch_revision=other->revision;
+typedef enum {
+  JOURNEY_SWITCH_NEW, JOURNEY_SWITCH_TODAY, JOURNEY_SWITCH_OLDER
+} JourneySwitchTarget;
+
+typedef struct {
+  bool active, retry, source_daily, target_present;
+  JourneySwitchTarget target;
+  GameAttemptId source_id, target_id, archive_id;
+  uint64_t source_revision, target_revision, archive_revision;
+  int year, month, day;
+} JourneySwitch;
+static JourneySwitch journey_switch;
+
+static bool journey_switch_open(Persistence *p,UI *ui,Gfx *gfx) {
   AppModalRequest request={.kind=APP_MODAL_CONFIRM,.action=APP_MODAL_JOURNEY_SWITCH,
     .binding=ui_modal_current_binding(p,ui),.title=T_JOURNEY,.body=T_LEAVE_ATTEMPT,
     .buttons={T_CANCEL,T_LEAVE_SAVE,T_LEAVE_ABANDON},.button_count=3,.destructive_buttons=4u};
-  (void)ui_modal_open_request(gfx,ui,&request);return true;
+  if (journey_switch.retry) {
+    request.kind=APP_MODAL_RECOVERY;request.title=T_STORAGE_ERROR;
+    request.body=T_GAMES_RETRY_SAVE_PROMPT;
+    request.buttons[0]=T_BACK;request.buttons[1]=T_RETRY_SAVE;
+    request.button_count=2;request.destructive_buttons=0;
+  }
+  journey_switch.active=ui_modal_open_request(gfx,ui,&request);
+  return journey_switch.active;
+}
+
+/* Bind both hot identities, and an exact archive when resuming one. */
+static bool journey_switch_offer(Persistence *p,UI *ui,Gfx *gfx,bool source_daily,
+                                 JourneySwitchTarget target,
+                                 const GameLibraryEntry *archive) {
+  const ProfileSlot *source=source_daily?&p->profile.daily:&p->profile.normal;
+  if (!journey_slot_unsaved_active(source)) return false;
+  if (!journey_slot_needs_keep(source)) {
+    if (journey_interrupt_slot(p,ui,source_daily)) return false;
+    (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);return true;
+  }
+  const ProfileSlot *dest=target==JOURNEY_SWITCH_NEW?&p->profile.normal:&p->profile.daily;
+  journey_switch=(JourneySwitch){.source_daily=source_daily,.target=target,
+    .source_id=source->attempt_id,.source_revision=source->revision,
+    .target_present=dest->present,.target_id=dest->attempt_id,.target_revision=dest->revision};
+  if (archive) {
+    journey_switch.archive_id=archive->id;
+    journey_switch.archive_revision=archive->revision;
+  }
+  if (target!=JOURNEY_SWITCH_NEW &&
+      !local_date(&journey_switch.year,&journey_switch.month,&journey_switch.day))
+    return true;
+  (void)journey_switch_open(p,ui,gfx);
+  return true;
+}
+
+static bool journey_other_auto_offer(Persistence *p,UI *ui,Gfx *gfx,bool target_daily) {
+  return journey_switch_offer(p,ui,gfx,!target_daily,
+      target_daily?JOURNEY_SWITCH_TODAY:JOURNEY_SWITCH_NEW,NULL);
 }
 
 static bool go_home_checked(Persistence *p, const Game *game, UI *ui, Gfx *gfx) {
@@ -896,8 +932,10 @@ static void home_daily_finish(Persistence *p, Game *game, UI *ui, Gfx *gfx) {
          scan.lookup.match.revision>hot->revision)) {
       /* A valid older copy is offered for explicit recovery below. */
     } else {
-      if (saved->status==SESSION_ACTIVE)
+      if (saved->status==SESSION_ACTIVE) {
+        if (journey_other_auto_offer(p,ui,gfx,true)) return;
         restore_saved_session(p,game,ui,true);
+      }
       else if (!games_browser_open_focused(p,game,ui,gfx,hot->attempt_id,true))
         home_daily_warning(game,ui,gfx,T_GAMES_UNAVAILABLE);
       return;
@@ -917,6 +955,10 @@ static void home_daily_finish(Persistence *p, Game *game, UI *ui, Gfx *gfx) {
       return;
     }
     if (entry.result.status==SESSION_ACTIVE) {
+      if (journey_switch_offer(p,ui,gfx,false,JOURNEY_SWITCH_TODAY,&entry)) return;
+      if (journey_slot_needs_keep(&p->profile.daily) &&
+          !game_attempt_id_equal(p->profile.daily.attempt_id,entry.id) &&
+          journey_switch_offer(p,ui,gfx,true,JOURNEY_SWITCH_TODAY,&entry)) return;
       (void)games_browser_resume_daily(p,game,ui,gfx,entry.id,entry.revision,y,m,d);
     } else {
       /* The original finished Daily remains read-only; no new attempt. */
@@ -927,6 +969,9 @@ static void home_daily_finish(Persistence *p, Game *game, UI *ui, Gfx *gfx) {
   }
   /* Preserve the departing original with one checked write per SDL event.
      A failed retention leaves Home active with safe Back/Retry. */
+  if (journey_other_auto_offer(p,ui,gfx,true)) return;
+  if (journey_slot_needs_keep(&p->profile.daily) &&
+      journey_switch_offer(p,ui,gfx,true,JOURNEY_SWITCH_TODAY,NULL)) return;
   home_daily_rollover_begin(p,game,ui,gfx,y,m,d);
 }
 /* Only an explicitly chosen, still-bound modal may restore the backup.
@@ -988,6 +1033,12 @@ static void home_daily_recover_confirmed(Persistence *p, Game *game,
     return;
   }
   if (recovered.result.status==SESSION_ACTIVE) {
+    GameLibraryEntry entry=pending.entry;
+    entry.revision=recovered.revision;
+    if (journey_switch_offer(p,ui,gfx,false,JOURNEY_SWITCH_TODAY,&entry)) return;
+    if (journey_slot_needs_keep(&p->profile.daily) &&
+        !game_attempt_id_equal(p->profile.daily.attempt_id,entry.id) &&
+        journey_switch_offer(p,ui,gfx,true,JOURNEY_SWITCH_TODAY,&entry)) return;
     (void)games_browser_resume_daily(p,game,ui,gfx,pending.entry.id,recovered.revision,
                                      pending.year,pending.month,pending.day);
   } else if (!games_browser_open_focused(
@@ -1067,7 +1118,6 @@ static void home_daily_checkpoint(Persistence *p, Game *game, UI *ui,
 }
 
 static void home_daily_game(Persistence *p, Game *game, UI *ui, Gfx *gfx) {
-  if(p && ui && gfx && ui->screen==SCR_TITLE && journey_other_auto_offer(p,ui,gfx,true))return;
   if (!p || !p->enabled || !game || !ui || !gfx || ui->screen!=SCR_TITLE)
     return;
   if (p->daily_activation_unresolved) {
@@ -1127,23 +1177,72 @@ static void home_daily_dispatch(Persistence *p, Game *game, UI *ui,
       return;
     }
     home_daily_intent.active=false;
+    if (journey_switch_offer(p,ui,gfx,false,JOURNEY_SWITCH_OLDER,NULL)) return;
     victory_animation_reset();
     restore_saved_session(p,game,ui,true);
   } else if ((choice->action==APP_MODAL_DAILY && choice->button==2) ||
              (choice->action==APP_MODAL_DAILY_CHECKPOINT &&
               choice->button==1)) {
-    const ProfileSlot *older=&p->profile.daily;
-    if(choice->action==APP_MODAL_DAILY && older->present && !older->value.explicitly_saved &&
-        older->value.session.status==SESSION_ACTIVE && older->value.started) {
-      journey_switch_target_daily=true;journey_switch_source_daily=true;journey_switch_rollover=true;
-      journey_switch_id=older->attempt_id;journey_switch_revision=older->revision;
-      AppModalRequest request={.kind=APP_MODAL_CONFIRM,.action=APP_MODAL_JOURNEY_SWITCH,
-        .binding=ui_modal_current_binding(p,ui),.title=T_JOURNEY,.body=T_LEAVE_ATTEMPT,
-        .buttons={T_CANCEL,T_LEAVE_SAVE,T_LEAVE_ABANDON},.button_count=3,.destructive_buttons=4u};
-      (void)ui_modal_open_request(gfx,ui,&request);return;
-    }
     home_daily_checkpoint(p,game,ui,gfx,
                           choice->action==APP_MODAL_DAILY_CHECKPOINT);
+  }
+}
+
+static void journey_switch_dispatch(Persistence *p,Game *game,UI *ui,Gfx *gfx,
+                                     const AppModalResult *choice) {
+  if (choice->action!=APP_MODAL_JOURNEY_SWITCH) return;
+  JourneySwitch pending=journey_switch;
+  journey_switch.active=false;
+  if (!pending.active || choice->resolution!=APP_MODAL_CHOSEN ||
+      (choice->button!=1 && choice->button!=2) ||
+      (pending.retry && choice->button!=1) ||
+      !app_modal_binding_equal(choice->binding,ui_modal_current_binding(p,ui)) ||
+      persistence_activation_blocked(p)) return;
+  ProfileSlot *source=pending.source_daily?&p->profile.daily:&p->profile.normal;
+  const ProfileSlot *dest=pending.target==JOURNEY_SWITCH_NEW?&p->profile.normal:&p->profile.daily;
+  if (!source->present ||
+      !game_attempt_id_equal(source->attempt_id,pending.source_id) ||
+      source->revision!=pending.source_revision ||
+      dest->present!=pending.target_present ||
+      (dest->present && (!game_attempt_id_equal(dest->attempt_id,pending.target_id) ||
+                        dest->revision!=pending.target_revision))) return;
+  if (pending.target!=JOURNEY_SWITCH_NEW) {
+    int y=0,m=0,d=0;
+    if (!local_date(&y,&m,&d) || y!=pending.year || m!=pending.month || d!=pending.day) {
+      home_daily_warning(game,ui,gfx,T_DAILY_DATE_CHANGED);return;
+    }
+  }
+  if (game_attempt_id_valid(pending.archive_id)) {
+    GameLibraryRecord record;
+    if (game_library_load(p->profile_directory,pending.archive_id,&record)!=STORE_OK ||
+        record.revision!=pending.archive_revision || record.kind!=GAME_RECORD_EXACT ||
+        record.result.status!=SESSION_ACTIVE || !record.original_daily) return;
+  }
+  if (!pending.retry && !journey_slot_needs_keep(source)) return;
+  bool saved=choice->button==1;
+  bool ok=saved
+      ? ((!pending.retry || persistence_retry_current(p,game,ui)) &&
+         games_browser_save_departing(p,pending.source_daily))
+      : journey_interrupt_slot(p,ui,pending.source_daily);
+  if (!ok) {
+    if (saved && source->present &&
+        game_attempt_id_equal(source->attempt_id,pending.source_id)) {
+      pending.retry=true;pending.source_revision=source->revision;
+      if (source==dest) pending.target_revision=source->revision;
+      journey_switch=pending;
+      if (journey_switch_open(p,ui,gfx)) return;
+    }
+    (void)ui_modal_message(gfx,ui,T_STORAGE_ERROR,T_SAVE_FAILED);
+    return;
+  }
+  if (pending.target==JOURNEY_SWITCH_NEW) {
+    home_new_game(p,game,ui,gfx);
+  } else if (pending.target==JOURNEY_SWITCH_OLDER) {
+    victory_animation_reset();restore_saved_session(p,game,ui,true);
+  } else {
+    /* Rebind after the exact authorized write advances or clears the slot. */
+    home_daily_intent=home_daily_capture_intent(p,pending.year,pending.month,pending.day);
+    home_daily_checkpoint(p,game,ui,gfx,false);
   }
 }
 
@@ -2468,6 +2567,73 @@ int main(int argc, char **argv) {
       settings_persistence.profile.preferences =
           settings_persistence.preferences;
       save_policy_init(&settings_persistence.save_policy);
+
+      /* Pencil-only input must survive the hot-profile reader and qualify
+         for all three replacement gates without starting a scored attempt. */
+      for (int domain=0;domain<2;++domain) {
+        Persistence probe={0};
+        UI pencil_ui;
+        Game pencil_game=game;
+        app_state_init(&pencil_ui);
+        app_clock_reset(&pencil_ui,now_ms());
+        pencil_ui.screen=SCR_PLAY;pencil_ui.session_open=true;
+        pencil_ui.has_session=true;pencil_ui.is_daily=domain!=0;
+        if (domain) {
+          if (!local_date(&pencil_ui.daily_year,&pencil_ui.daily_month,&pencil_ui.daily_day) ||
+              !game_new_daily(&pencil_game,pencil_ui.daily_year,pencil_ui.daily_month,pencil_ui.daily_day)) {
+            fprintf(stderr,"Pencil Daily fixture generation failed\n");
+            app_shutdown(&g);return 1;
+          }
+        }
+        int cell=-1;
+        for (int i=0;i<81;++i) if (!pencil_game.fixed[i]) {cell=i;break;}
+        probe.enabled=true;
+        preferences_defaults(&probe.preferences);profile_defaults(&probe.profile);
+        probe.profile.preferences=probe.preferences;save_policy_init(&probe.save_policy);
+        unsigned long long nonce=(unsigned long long)SDL_GetPerformanceCounter();
+        snprintf(probe.profile_path,sizeof(probe.profile_path),".sudokura-pencil-%llu-%d.dat",nonce,domain);
+        snprintf(probe.profile_backup_path,sizeof(probe.profile_backup_path),".sudokura-pencil-%llu-%d.bak",nonce,domain);
+        snprintf(probe.profile_directory,sizeof(probe.profile_directory),".");
+        ProfileSlot *slot=domain?&probe.profile.daily:&probe.profile.normal;
+        bool ok=cell>=0 && !store_file_exists(probe.profile_path) &&
+            !store_file_exists(probe.profile_backup_path) &&
+            checkpoint_current_session(&probe,&pencil_game,&pencil_ui) &&
+            !journey_slot_needs_keep(slot) &&
+            apply_player_input(&pencil_game,&pencil_ui,cell/9,cell%9,7,true) &&
+            !pencil_ui.attempt_started &&
+            checkpoint_current_session(&probe,&pencil_game,&pencil_ui) &&
+            !slot->value.started && journey_slot_needs_keep(slot) &&
+            games_browser_load_keep_required(slot,false) &&
+            !games_browser_load_keep_required(slot,true) &&
+            games_browser_replay_keep_required(slot);
+        ProfileData disk;
+        if (ok) ok=profile_load_file(probe.profile_path,&disk)==STORE_OK &&
+            profile_encoded_equal(&disk,&probe.profile);
+        if (ok) {
+          const ProfileSlot *cold=domain?&disk.daily:&disk.normal;
+          ok=!cold->value.started && cold->value.undo_count>0 &&
+             cold->value.session.game.notes[cell]==pencil_game.notes[cell] &&
+             game_attempt_id_equal(cold->attempt_id,slot->attempt_id) &&
+             journey_slot_needs_keep(cold);
+        }
+        if (ok) {
+          pencil_ui.screen=SCR_TITLE;
+          ok=journey_other_auto_offer(&probe,&pencil_ui,&g,domain==0) &&
+             ui_modal.active && ui_modal.request.action==APP_MODAL_JOURNEY_SWITCH;
+          ui_modal_cancel_current();
+          ok=ok && slot->present && journey_slot_needs_keep(slot);
+        }
+        if (ok) ok=journey_interrupt_slot(&probe,&pencil_ui,domain!=0) &&
+            !slot->present && probe.profile.result_count==0 &&
+            profile_load_file(probe.profile_path,&disk)==STORE_OK &&
+            !(domain?disk.daily.present:disk.normal.present) && disk.result_count==0;
+        (void)store_remove_file(probe.profile_path);
+        (void)store_remove_file(probe.profile_backup_path);
+        if (!ok) {
+          fprintf(stderr,"Pencil replacement regression (domain %d)\n",domain);
+          app_shutdown(&g);return 1;
+        }
+      }
 
       /* A failed capture cannot abandon a live attempt. Retry must recover
          its actual progress before the exit confirmation can be offered. */
@@ -5908,21 +6074,7 @@ int main(int argc, char **argv) {
           else go_home(&persistence,&game,&ui);
         }else (void)ui_modal_message(&g,&ui,T_STORAGE_ERROR,T_SAVE_FAILED);
       }
-      if (modal_result.resolution==APP_MODAL_CHOSEN && modal_result.button>0 &&
-          modal_result.action==APP_MODAL_JOURNEY_SWITCH &&
-          app_modal_binding_equal(modal_result.binding,ui_modal_current_binding(&persistence,&ui))) {
-        bool daily=journey_switch_source_daily;
-        const ProfileSlot *slot=daily?&persistence.profile.daily:&persistence.profile.normal;
-        if(slot->present && game_attempt_id_equal(slot->attempt_id,journey_switch_id) && slot->revision==journey_switch_revision) {
-          bool ok=modal_result.button==1?games_browser_save_hot(&persistence,daily):journey_interrupt_slot(&persistence,&ui,daily);
-          if(ok)ok=persistence_flush(&persistence);
-          if(ok) {
-            if(journey_switch_rollover)home_daily_checkpoint(&persistence,&game,&ui,&g,false);
-            else if(journey_switch_target_daily)home_daily_game(&persistence,&game,&ui,&g);
-            else home_new_game(&persistence,&game,&ui,&g);
-          }else (void)ui_modal_message(&g,&ui,T_STORAGE_ERROR,T_SAVE_FAILED);
-        }
-      }
+      journey_switch_dispatch(&persistence,&game,&ui,&g,&modal_result);
 
       AppModalBinding current = ui_modal_dispatch_binding(
           &persistence, &ui, modal_result.action);

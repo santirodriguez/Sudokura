@@ -978,6 +978,19 @@ static bool stage_current_session(Persistence*p,const Game*game,UI*ui){
   return state.status==SESSION_ACTIVE || persistence_flush(p);
 }
 
+/* Pencil work is meaningful without starting a scored attempt. */
+static bool journey_slot_unsaved_active(const ProfileSlot *slot) {
+  return slot && slot->present && slot->value.session.status==SESSION_ACTIVE &&
+         !slot->value.explicitly_saved;
+}
+
+static bool journey_slot_needs_keep(const ProfileSlot *slot) {
+  return journey_slot_unsaved_active(slot) &&
+      (slot->value.started ||
+       session_has_meaningful_progress_runtime(&slot->value.session) ||
+       slot->value.undo_count || slot->value.redo_count);
+}
+
 /* Close the exact attempt only after its terminal archive is durable. A retry
    retains its own ID/parent; opening or browsing a board is not a failed attempt. */
 static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
@@ -985,8 +998,19 @@ static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
   ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
   if (!slot->present) return true;
   if (slot->value.session.status != SESSION_ACTIVE) return persistence_flush(p);
-  if (!slot->value.started) {
+  bool unstarted=!slot->value.started;
+  if (unstarted) {
+    /* Dropping unstarted work must not manufacture an Interrupted result.
+       Preserve the live source if its checked profile write fails. */
+    if (p->capture_failed || p->keep_pending_mask || !persistence_flush(p))
+      return false;
+    ProfileSlot previous=*slot;
     memset(slot,0,sizeof(*slot));
+    save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,now_ms());
+    if (!persistence_flush(p)) {
+      *slot=previous;
+      return false;
+    }
   } else {
     if (slot->revision==UINT64_MAX) return false;
     ProfileSlot terminal=*slot;
@@ -1017,6 +1041,7 @@ static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
     ui->result=RES_INTERRUPTED;ui->session_open=false;
   }
   persistence_refresh_normal(p);refresh_resume_info(p,ui);
+  if (unstarted) return true;
   save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,now_ms());
   return persistence_flush(p);
 }
