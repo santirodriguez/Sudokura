@@ -2525,6 +2525,22 @@ static bool startup_recovery_poll(Persistence *p, UI *ui, Gfx *gfx) {
 
 #include "accessibility_ui.inc"
 
+/* Smoke uses an isolated event queue, not the live application pump.
+   Drain window setup notifications after pumping the real display backend.
+   Do not suppress the production generation context guard. */
+static void journey_smoke_settle_window(void) {
+  SDL_PumpEvents();
+  SDL_FlushEvent(SDL_WINDOWEVENT);
+}
+
+static void journey_smoke_request_target(Persistence *p,Game *game,UI *ui,
+                                         Gfx *gfx,bool target_daily) {
+  if (target_daily) home_daily_game(p,game,ui,gfx);
+  else home_new_game(p,game,ui,gfx);
+  for (int i=0;i<16 && home_daily_scan.active;++i)
+    home_daily_scan_pump(p,game,ui,gfx);
+}
+
 /* Run only on disposable profiles. Drive the same Home, modal and deferred
    handlers used by pointer, keyboard and semantic commands. */
 static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
@@ -2545,8 +2561,12 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
   ui.screen=SCR_PLAY;ui.session_open=true;ui.has_session=true;ui.is_daily=daily;
   bool ok=!daily || (local_date(&ui.daily_year,&ui.daily_month,&ui.daily_day) &&
       game_new_daily(&game,ui.daily_year,ui.daily_month,ui.daily_day));
-  int cell=-1;
-  for (int i=0;i<81;++i) if (!game.fixed[i]) {cell=i;break;}
+  const char *stage="initial setup";
+  int cell=-1,second=-1;
+  for (int i=0;i<81;++i) if (!game.fixed[i]) {
+    if (cell<0) cell=i;
+    else {second=i;break;}
+  }
   p->enabled=true;profile_defaults(&p->profile);
   p->preferences=p->profile.preferences;save_policy_init(&p->save_policy);
   snprintf(p->profile_directory,sizeof(p->profile_directory),"%s",root);
@@ -2562,42 +2582,67 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
   Game *old_game=audio_game;
   Gfx *old_gfx=audio_gfx;
   audio_persistence=p;audio_ui=&ui;audio_game=&game;audio_gfx=gfx;
-  if (ok) ok=cell>=0 && checkpoint_current_session(p,&game,&ui) &&
+  stage="note input and checkpoint";
+  if (ok) ok=cell>=0 && second>=0 && checkpoint_current_session(p,&game,&ui) &&
       !journey_slot_needs_keep(source) &&
       apply_player_input(&game,&ui,cell/9,cell%9,7,true) &&
+      apply_player_input(&game,&ui,second/9,second%9,7,true) &&
+      apply_history_action(&game,&ui,APP_ACTION_UNDO) &&
+      ui.undo_count>0 && ui.redo_count>0 && game.notes[cell]!=0 &&
+      game.notes[second]==0 &&
       !ui.attempt_started && checkpoint_current_session(p,&game,&ui) &&
       !source->value.started && journey_slot_needs_keep(source) &&
       games_browser_load_keep_required(source,false) &&
       !games_browser_load_keep_required(source,true) &&
       games_browser_replay_keep_required(source);
+  if (ok) stage="Home checkpoint";
   if (ok) ok=go_home_checked(p,&game,&ui,gfx) && ui.screen==SCR_TITLE &&
       !ui.session_open && profile_load_file(p->profile_path,&disk)==STORE_OK &&
       profile_encoded_equal(&disk,&p->profile);
   id=source->attempt_id;
   ProfileSlot original=*source;
   if (ok) {
+    stage="cold Home checkpoint and started-attempt control";
     const ProfileSlot *cold=daily?&disk.daily:&disk.normal;
-    ok=!cold->value.started && cold->value.undo_count>0 &&
+    ProfileSlot started=*cold;
+    Game control_game=cold->value.session.game;
+    UI control_ui;
+    app_state_init(&control_ui);app_clock_reset(&control_ui,now_ms());
+    set_mode_params(&control_ui);
+    control_ui.screen=SCR_PLAY;control_ui.session_open=true;
+    /* A real first digit followed by Undo must still require consent. */
+    ok=apply_player_input(&control_game,&control_ui,second/9,second%9,
+                         control_game.solution[second],false) &&
+       control_ui.attempt_started &&
+       apply_history_action(&control_game,&control_ui,APP_ACTION_UNDO) &&
+       control_ui.attempt_started;
+    started.value.started=control_ui.attempt_started;
+    memset(started.value.session.game.notes,0,sizeof(started.value.session.game.notes));
+    started.value.undo_count=started.value.redo_count=0;
+    ok=ok && journey_slot_needs_keep(&started) &&
+       !cold->value.started && cold->value.undo_count>0 && cold->value.redo_count>0 &&
        cold->value.session.game.notes[cell]!=0 &&
        game_attempt_id_equal(cold->attempt_id,id) &&
        journey_slot_needs_keep(cold);
   }
-  /* Open the actual cross-domain action and finish its small Daily scan. */
-  for (int attempt=0;ok && attempt<3;++attempt) {
-    SDL_FlushEvents(SDL_WINDOWEVENT,SDL_WINDOWEVENT);
-    if (daily) home_new_game(p,&game,&ui,gfx);
-    else home_daily_game(p,&game,&ui,gfx);
-    for (int i=0;i<16 && home_daily_scan.active;++i)
-      home_daily_scan_pump(p,&game,&ui,gfx);
+  /* Open the actual cross-domain action and finish its small Daily scan.
+     A stale date is a separate guard from the departing revision. */
+  int choices=daily?3:4;
+  for (int attempt=0;ok && attempt<choices;++attempt) {
+    stage="open cross-domain keep modal";
+    journey_smoke_settle_window();
+    journey_smoke_request_target(p,&game,&ui,gfx,!daily);
     ok=ui_modal.active && ui_modal.request.action==APP_MODAL_JOURNEY_SWITCH &&
        source->present && source->revision==original.revision;
     if (!ok) break;
     if (attempt==0) {
+      stage="Cancel leaves the source";
       ui_modal_select(0); /* Cancel is not a deferred mutation. */
       ok=!ui_modal.active && !ui_modal_has_pending() &&
          profile_load_file(p->profile_path,&disk)==STORE_OK &&
          profile_encoded_equal(&disk,&p->profile);
     } else if (attempt==1) {
+      stage="stale source revision";
       ui_modal_select(1);
       ok=ui_modal_take_result(&choice);
       if (ok) {
@@ -2607,7 +2652,24 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
         ok=source->present && !source->retained && ui.screen==SCR_TITLE &&
            !ui_modal.active && !ui_modal_has_pending();
       }
+    } else if (!daily && attempt==2) {
+      stage="stale Daily date";
+      ui_modal_select(1);
+      ok=ui_modal_take_result(&choice);
+      if (ok) {
+        /* Simulate midnight by invalidating the captured local date, never
+           by changing the host clock or the stored session. */
+        --journey_switch.year;
+        journey_switch_dispatch(p,&game,&ui,gfx,&choice);
+        ok=source->present && !source->retained &&
+           source->revision==original.revision && ui.screen==SCR_TITLE &&
+           ui_modal.active && ui_modal.request.body==T_DAILY_DATE_CHANGED &&
+           profile_load_file(p->profile_path,&disk)==STORE_OK &&
+           profile_encoded_equal(&disk,&p->profile);
+        ui_modal_cancel_current();
+      }
     } else {
+      stage=save?"Save and retry":"explicit Discard";
       ui_modal_select(save?1u:2u);
       ok=ui_modal_take_result(&choice);
       if (ok && save) {
@@ -2626,17 +2688,48 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
         }
       }
       if (ok) {
-        SDL_FlushEvents(SDL_WINDOWEVENT,SDL_WINDOWEVENT);
+        stage="dispatch and target activation";
+        journey_smoke_settle_window();
         journey_switch_dispatch(p,&game,&ui,gfx,&choice);
         for (int i=0;i<16 && home_daily_scan.active;++i)
           home_daily_scan_pump(p,&game,&ui,gfx);
-        ok=ui.screen==SCR_PLAY && ui.session_open && ui.is_daily!=daily &&
+        /* A real compositor can deliver a new configure/focus event during
+           generation. Cancellation is expected in that case, not a save
+           error. Verify the completed decision before retrying ONLY the
+           target action; never dispatch the old choice a second time. */
+        for (int retry=0;retry<3 && ui.screen==SCR_TITLE &&
+             !ui_modal.active && ui.toast_on &&
+             strcmp(ui.toast,tr(ui.language,T_GENERATION_CANCELLED))==0;++retry) {
+          stage="verified generation cancellation";
+          ok=profile_load_file(p->profile_path,&disk)==STORE_OK &&
+             profile_encoded_equal(&disk,&p->profile) &&
+             disk.result_count==0 &&
+             (save ? (source->present && source->retained &&
+                      game_attempt_id_equal(source->attempt_id,id) &&
+                      game_library_verify_retained_snapshot(root,source)==STORE_OK)
+                   : (!source->present &&
+                      game_library_load(root,id,&archived)==STORE_NOT_FOUND));
+          if (!ok) break;
+          SDL_Delay(25);
+          journey_smoke_settle_window();
+          stage="fresh target request after cancellation";
+          ui.toast_on=false;
+          journey_smoke_request_target(p,&game,&ui,gfx,!daily);
+        }
+        if (ok) ok=ui.screen==SCR_PLAY && ui.session_open && ui.is_daily!=daily &&
            profile_load_file(p->profile_path,&disk)==STORE_OK &&
            profile_encoded_equal(&disk,&p->profile) && disk.result_count==0;
+        if (ok) {
+          stage="repeat old choice cannot activate again";
+          journey_switch_dispatch(p,&game,&ui,gfx,&choice);
+          ok=profile_encoded_equal(&disk,&p->profile) &&
+             ui.screen==SCR_PLAY && ui.is_daily!=daily;
+        }
       }
     }
   }
   if (ok && save) {
+    stage="verify archive and cold restore";
     const ProfileSlot *cold=daily?&disk.daily:&disk.normal;
     ok=cold->present && cold->retained && cold->value.explicitly_saved &&
        !cold->value.started && cold->revision>original.revision &&
@@ -2657,6 +2750,7 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
          ui.undo_count==original.value.undo_count && ui.redo_count==original.value.redo_count;
     }
   } else if (ok) {
+    stage="discard has no archive or result";
     ok=!(daily?disk.daily.present:disk.normal.present) &&
        game_library_load(root,id,&archived)==STORE_NOT_FOUND;
   }
@@ -2679,8 +2773,11 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
   (void)rmdir(folder);(void)rmdir(root);
 #endif
   free(p);
-  if (!ok) fprintf(stderr,"Pencil switch fixture failed (daily=%d save=%d)\n",
-                    (int)daily,(int)save);
+  if (!ok) fprintf(stderr,
+      "Pencil switch fixture failed (daily=%d save=%d stage=%s screen=%d modal=%d toast=%s)\n",
+      (int)daily,(int)save,stage,(int)ui.screen,(int)ui_modal.active,ui.toast);
+  else fprintf(stdout,"Pencil switch fixture passed (daily=%d save=%d)\n",
+               (int)daily,(int)save);
   return ok;
 }
 
