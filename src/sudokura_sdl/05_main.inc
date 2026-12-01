@@ -2635,8 +2635,15 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
   Game game=*fixture;
   app_state_init(&ui);app_clock_reset(&ui,now_ms());set_mode_params(&ui);
   ui.screen=SCR_PLAY;ui.session_open=true;ui.has_session=true;ui.is_daily=daily;
-  bool ok=!daily || (local_date(&ui.daily_year,&ui.daily_month,&ui.daily_day) &&
-      game_new_daily(&game,ui.daily_year,ui.daily_month,ui.daily_day));
+  bool ok=true;
+  if (daily) {
+    int year=0,month=0,day=0;
+    ok=local_date(&year,&month,&day);
+    if (ok) {
+      ui.daily_year=year-1;ui.daily_month=1;ui.daily_day=1;
+      ok=game_new_daily(&game,ui.daily_year,ui.daily_month,ui.daily_day);
+    }
+  }
   const char *stage="initial setup";
   int cell=-1,second=-1;
   for (int i=0;i<81;++i) if (!game.fixed[i]) {
@@ -2700,6 +2707,29 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
        cold->value.session.game.notes[cell]!=0 &&
        game_attempt_id_equal(cold->attempt_id,id) &&
        journey_slot_needs_keep(cold);
+  }
+  if (ok && daily) {
+    stage="older Daily to today keeps the source on Cancel";
+    home_daily_game(p,&game,&ui,gfx);
+    ok=ui_modal.active && ui_modal.request.action==APP_MODAL_DAILY;
+    if (ok) {
+      ui_modal_select(2);
+      ok=ui_modal_take_result(&choice);
+    }
+    if (ok) {
+      home_daily_dispatch(p,&game,&ui,gfx,&choice);
+      for (int i=0;i<16 && home_daily_scan.active;++i)
+        home_daily_scan_pump(p,&game,&ui,gfx);
+      ok=ui_modal.active && ui_modal.request.action==APP_MODAL_JOURNEY_SWITCH &&
+         journey_switch.source_daily;
+    }
+    if (ok) {
+      ui_modal_select(0);
+      ok=!ui_modal.active && !ui_modal_has_pending() &&
+         profile_encoded_equal(&disk,&p->profile) &&
+         profile_load_file(p->profile_path,&disk)==STORE_OK &&
+         profile_encoded_equal(&disk,&p->profile);
+    }
   }
   /* Open the actual cross-domain action and finish its small Daily scan.
      A stale date is a separate guard from the departing revision. */
