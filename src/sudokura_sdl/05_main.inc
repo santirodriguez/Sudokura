@@ -2567,6 +2567,41 @@ static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
     if (ui_modal.active || ui_modal_has_pending() ||
         !profile_encoded_equal(&previous,&p->profile)) return false;
   }
+  /* Browse a finished record, choose Replay, then back out when asked
+     about the unrelated pencil session. Both records must survive. */
+  GameAttemptId terminal_id={7,11};
+  GameLibraryRecord terminal;
+  ProfileSession finished=other->value;
+  finished.started=true;
+  finished.session.status=SESSION_INTERRUPTED;
+  if (!game_library_make_exact(&terminal,terminal_id,1,&finished,true) ||
+      game_library_save(p->profile_directory,&terminal)!=STORE_OK ||
+      !games_browser_open_focused(p,game,ui,gfx,terminal_id,false)) return false;
+  for (int i=0;i<16 && games_browser.scanning;++i)
+    (void)games_browser_scan_pump(p,gfx);
+  if (!games_browser_replay_selected(p,game,ui,gfx) ||
+      ui_modal.request.action!=APP_MODAL_REPLAY) return false;
+  ui_modal_select(1);
+  AppModalResult replay={0};
+  if (!ui_modal_take_result(&replay) ||
+      games_browser_replay_confirmed(p,game,ui,gfx,replay.binding,false) ||
+      !ui_modal.active || ui_modal.request.action!=APP_MODAL_REPLAY_KEEP ||
+      !game_attempt_id_equal(games_replay_gate.departing_id,leaving)) return false;
+  ui_modal_select(0);
+  if (ui_modal.active || ui_modal_has_pending() ||
+      !profile_encoded_equal(&previous,&p->profile) ||
+      profile_load_file(p->profile_path,&previous)!=STORE_OK ||
+      !profile_encoded_equal(&previous,&p->profile) ||
+      game_library_load(p->profile_directory,terminal_id,&terminal)!=STORE_OK ||
+      terminal.result.status!=SESSION_INTERRUPTED || terminal.revision!=1)
+    return false;
+  games_browser_close(p,game,ui);
+  char terminal_hex[33],terminal_path[512];
+  game_attempt_id_hex(terminal_id,terminal_hex);
+  int written=snprintf(terminal_path,sizeof(terminal_path),"%s/games/%s.dat",
+                       p->profile_directory,terminal_hex);
+  if (written<0 || (size_t)written>=sizeof(terminal_path) ||
+      !store_remove_file(terminal_path)) return false;
   if (!games_browser_open_focused(p,game,ui,gfx,id,false)) return false;
   for (int i=0;i<16 && games_browser.scanning;++i)
     (void)games_browser_scan_pump(p,gfx);
