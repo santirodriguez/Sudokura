@@ -21,6 +21,6 @@ static inline void accessibility_cell_label(char out[ACCESSIBILITY_LABEL_LIMIT],
   (void)snprintf(out,ACCESSIBILITY_LABEL_LIMIT,"%s. %s%s%s%s%s%s%s%s",
       position,content,note_text[0]?". ":"",note_text[0]?tr(language,T_NOTES):"",
       note_text,selected?". ":"",selected?tr(language,T_A11Y_SELECTED):"",
-      conflict?". ":"",conflict?tr(language,T_CONFLICTS):"");
+      conflict?". ":"",conflict?tr(language,T_A11Y_DUPLICATE):"");
 }
 #endif

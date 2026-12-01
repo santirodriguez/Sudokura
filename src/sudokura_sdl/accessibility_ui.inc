@@ -186,7 +186,8 @@ static void ui_a11y_build_body(AccessibilitySnapshot *s,const Persistence *p,
   }
   if (ui->screen==SCR_TITLE) {
     ui_a11y_add(s,g,A11Y_HEADING,sdl_rect(geo.home_logo),tr(ui->language,T_HOME),0,true,false);
-    const TextKey keys[]={T_START_NEW_GAME,T_CONTINUE_NORMAL,T_DAILY,T_GAMES,T_HELP,T_ABOUT,T_SETTINGS,T_QUIT};
+    HomeLabels labels=home_labels(ui);
+    const TextKey keys[]={T_START_NEW_GAME,labels.resume,labels.daily,T_GAMES,T_HELP,T_ABOUT,T_SETTINGS,T_QUIT};
     const int focuses[]={HOME_FOCUS_NEW,HOME_FOCUS_CONTINUE,HOME_FOCUS_DAILY,
         HOME_FOCUS_GAMES,HOME_FOCUS_HELP,HOME_FOCUS_ABOUT,HOME_FOCUS_SETTINGS,HOME_FOCUS_QUIT};
     for (int i=0;i<8;++i)

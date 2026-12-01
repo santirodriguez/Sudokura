@@ -167,42 +167,16 @@ static void design_home(Gfx *gfx,UI *ui) {
       false,f.control);
   if(captions)(void)draw_fitted_text(gfx,tr(ui->language,T_CONTINUE),
       ui_design_sdl_color(t.accent),sdl_rect(a.home_continue_label),f.help,10);
-  char detail[128]="";
-  if(ui->normal_resume.can_continue) {
-    unsigned long long s=(unsigned long long)(ui->normal_resume.elapsed_ms/1000u);
-    snprintf(detail,sizeof(detail),"%s \xC2\xB7 %s \xC2\xB7 %02llu:%02llu",
-        tr(ui->language,mode_key(ui->normal_resume.mode)),
-        difficulty_name(ui->language,ui->normal_resume.difficulty),s/60u,s%60u);
-  }
-  design_button(gfx,t,sdl_rect(a.home_primary[1]),tr(ui->language,T_CONTINUE_NORMAL),
-      detail,UI_DESIGN_ICON_PLAY,UI_DESIGN_SECONDARY,
+  HomeLabels labels=home_labels(ui);
+  design_button(gfx,t,sdl_rect(a.home_primary[1]),tr(ui->language,labels.resume),
+      labels.resume_detail,UI_DESIGN_ICON_PLAY,UI_DESIGN_SECONDARY,
       focus&&home_focus==HOME_FOCUS_CONTINUE,!ui->normal_resume.can_continue,f.control);
-  const char *daily=tr(ui->language,T_DAILY);
-  if(ui->daily_resume.can_continue) {
-    daily=tr(ui->language,T_CONTINUE_DAILY);
-    unsigned long long s=(unsigned long long)(ui->daily_resume.elapsed_ms/1000u);
-    snprintf(detail,sizeof(detail),"%04d-%02d-%02d \xC2\xB7 %s \xC2\xB7 %02llu:%02llu",
-        ui->daily_resume.year,ui->daily_resume.month,ui->daily_resume.day,
-        difficulty_name(ui->language,ui->daily_resume.difficulty),s/60u,s%60u);
-  } else if(ui->daily_resume.completed&&ui->daily_resume.today) {
-    daily=tr(ui->language,T_DAILY_COMPLETE);
-    unsigned long long s=(unsigned long long)(ui->daily_resume.elapsed_ms/1000u);
-    snprintf(detail,sizeof(detail),"%04d-%02d-%02d \xC2\xB7 %02llu:%02llu",
-        ui->daily_resume.year,ui->daily_resume.month,ui->daily_resume.day,s/60u,s%60u);
-  } else {
-    snprintf(detail,sizeof(detail),"%s \xC2\xB7 %s",tr(ui->language,T_CLASSIC),
-              tr(ui->language,T_MEDIUM));
-  }
-  if(daily_lookup_scanning) {
-    daily=tr(ui->language,T_DAILY_CHECKING);
-    snprintf(detail,sizeof(detail),"%s",tr(ui->language,T_DAILY_CHECK_CANCEL));
-  }
-  design_button(gfx,t,sdl_rect(a.home_primary[2]),daily,detail,UI_DESIGN_ICON_GRID,
+  design_button(gfx,t,sdl_rect(a.home_primary[2]),tr(ui->language,labels.daily),labels.daily_detail,UI_DESIGN_ICON_GRID,
       UI_DESIGN_SECONDARY,focus&&home_focus==HOME_FOCUS_DAILY,false,f.control);
   design_button(gfx,t,home_collection_rect(&a,false),tr(ui->language,T_GAMES),NULL,
       UI_DESIGN_ICON_FOLDER,UI_DESIGN_SECONDARY,focus&&home_focus==HOME_FOCUS_GAMES,
       false,f.control);
-  detail[0]=0;
+  char detail[128]="";
   if(journey_home_summary.available) {
     const ProfileResult *latest=&journey_home_summary.latest;
     unsigned long long s=latest->elapsed_ms/1000u;

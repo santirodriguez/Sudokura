@@ -2924,6 +2924,33 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
   return ok;
 }
 
+static bool home_labels_smoke(void) {
+  UI ui;
+  app_state_init(&ui);
+  if (home_labels(&ui).resume!=T_CONTINUE || home_labels(&ui).daily!=T_DAILY)
+    return false;
+  ui.normal_resume.can_continue=true;
+  if (home_labels(&ui).resume!=T_CONTINUE_NORMAL) return false;
+  ui.daily_resume.present=true;
+  ui.daily_resume.can_continue=true;
+  if (!local_date(&ui.daily_resume.year,&ui.daily_resume.month,&ui.daily_resume.day))
+    return false;
+  ui.normal_resume=ui.daily_resume;
+  ui.normal_resume.daily=true;
+  if (home_labels(&ui).resume!=T_CONTINUE_DAILY || home_labels(&ui).daily!=T_CONTINUE_DAILY)
+    return false;
+  ui.daily_resume.can_continue=false;
+  ui.daily_resume.completed=true;
+  if (home_labels(&ui).daily!=T_DAILY_RESULT) return false;
+  ui.daily_resume.won=true;
+  if (home_labels(&ui).daily!=T_DAILY_COMPLETE) return false;
+  --ui.daily_resume.year;
+  if (home_labels(&ui).daily!=T_DAILY) return false;
+  ui.daily_resume.completed=false;
+  ui.daily_resume.can_continue=true;
+  return home_labels(&ui).daily==T_CHOOSE_DAILY;
+}
+
 static bool journey_pencil_replacement_smoke(Gfx *gfx,const Game *fixture) {
   for (int domain=0;domain<2;++domain)
     for (int save=0;save<2;++save)
@@ -2989,6 +3016,9 @@ int main(int argc, char **argv) {
           settings_persistence.preferences;
       save_policy_init(&settings_persistence.save_policy);
 
+      if (!home_labels_smoke()) {
+        fprintf(stderr,"Home label resolution failed\n");app_shutdown(&g);return 1;
+      }
       if (!journey_pencil_replacement_smoke(&g,&game)) {
         fprintf(stderr,"Pencil replacement smoke regression\n");
         app_shutdown(&g);return 1;
@@ -5232,7 +5262,9 @@ int main(int argc, char **argv) {
                 ui.daily_resume.elapsed_ms=72000;
                 ui.daily_resume.can_continue=state==REVIEW_HOME_DAILY_OLDER;
                 ui.daily_resume.completed=state==REVIEW_HOME_DAILY_FINISHED;
-                ui.daily_resume.today=state==REVIEW_HOME_DAILY_FINISHED;
+                ui.daily_resume.won=state==REVIEW_HOME_DAILY_FINISHED;
+                if (ui.daily_resume.won && !local_date(&ui.daily_resume.year,
+                    &ui.daily_resume.month,&ui.daily_resume.day)) return 1;
               }
               break;
             case REVIEW_LEAVE_DIALOG:{

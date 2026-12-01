@@ -449,6 +449,8 @@ static void resume_info_from_slot(AppResumeInfo*out,const ProfileSlot*slot,
   out->present=true;
   out->can_continue=session_can_continue_runtime(session);
   out->completed=session->status!=SESSION_ACTIVE;
+  out->daily=daily;
+  out->won=session->status==SESSION_WON;
   out->assisted=slot->value.assisted;
   out->mode=session->mode;
   out->difficulty=session->game.difficulty;
@@ -456,11 +458,6 @@ static void resume_info_from_slot(AppResumeInfo*out,const ProfileSlot*slot,
   out->year=session->daily_year;
   out->month=session->daily_month;
   out->day=session->daily_day;
-  if(daily){
-    int year=0,month=0,day=0;
-    out->today=local_date(&year,&month,&day)&&year==out->year&&
-               month==out->month&&day==out->day;
-  }
 }
 
 static bool journey_auto_daily(const Persistence *p) {
@@ -477,10 +474,7 @@ static void refresh_resume_info(Persistence*p,UI*ui){
   if(p&&p->enabled){
     resume_info_from_slot(&ui->normal_resume,&p->profile.normal,false);
     resume_info_from_slot(&ui->daily_resume,&p->profile.daily,true);
-    if (p->profile.daily.present && !p->profile.daily.value.explicitly_saved &&
-        p->profile.daily.value.session.status==SESSION_ACTIVE &&
-        (!p->profile.normal.present || p->profile.normal.value.explicitly_saved ||
-         p->profile.normal.value.session.status!=SESSION_ACTIVE))
+    if (journey_auto_daily(p))
       resume_info_from_slot(&ui->normal_resume,&p->profile.daily,true);
   }
   ui->has_session=ui->normal_resume.can_continue;

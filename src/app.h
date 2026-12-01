@@ -30,7 +30,8 @@ typedef struct {
   bool can_continue;
   bool completed;
   bool assisted;
-  bool today;
+  bool daily;
+  bool won;
   GameMode mode;
   GameDifficulty difficulty;
   uint64_t elapsed_ms;
