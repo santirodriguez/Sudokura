@@ -2652,6 +2652,59 @@ static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
       game_attempt_id_equal(p->active_attempt_id,id) && !ui->attempt_started;
 }
 
+/* Start from the actual retained, pencil-only session restored by Load. */
+static bool retained_input_smoke(Persistence *p,Game *game,UI *ui,Gfx *gfx) {
+  int cell=-1, given=-1;
+  for (int i=0;i<81 && cell<0;++i) {
+    if (game->fixed[i]) continue;
+    for (int j=(i/9)*9;j<(i/9+1)*9;++j)
+      if (game->fixed[j]) {cell=i;given=j;break;}
+  }
+  if (cell<0 || ui->attempt_started) return false;
+  ui->running_since_ms=UINT64_MAX; /* Freeze elapsed time without pausing input. */
+  ui->sel_r=cell/9;ui->sel_c=cell%9;ui->notes_mode=false;ui->strict_mode=true;
+  int duplicate=game->puzzle[given],digit=game->solution[cell];
+  if (!apply_player_input(game,ui,cell/9,cell%9,duplicate,false) ||
+      !ui->attempt_started || !checkpoint_current_session(p,game,ui)) return false;
+  ProfileData disk;
+  if (profile_load_file(p->profile_path,&disk)!=STORE_OK ||
+      !(ui->is_daily?disk.daily:disk.normal).value.started ||
+      apply_player_input(game,ui,cell/9,cell%9,duplicate,false) ||
+      apply_player_input(game,ui,given/9,given%9,duplicate,false) ||
+      !apply_player_input(game,ui,cell/9,cell%9,digit,false) ||
+      !games_browser_save_current(p,game,ui,gfx)) return false;
+  const ProfileSlot *slot=ui->is_daily?&p->profile.daily:&p->profile.normal;
+  uint64_t revision=slot->revision;
+  uint16_t undo=ui->undo_count;
+  Game original=*game;
+  save_policy_mark(&p->save_policy,SAVE_DIRTY_PREFERENCES,now_ms());
+  SavePolicy scheduled=p->save_policy;
+  int previous_focus=play_keyboard_focus;
+  play_keyboard_focus=PLAY_FOCUS_NUMBER_1+digit-1;
+  int stages=0;
+  for (int i=0;i<10;++i) {
+    if (i%2) {
+      if (!activate_play_focus(p,game,ui,gfx)) return false;
+    } else if (apply_player_input(game,ui,cell/9,cell%9,digit,false)) {
+      ++stages;
+      (void)stage_current_session(p,game,ui);
+    }
+  }
+  play_keyboard_focus=previous_focus;
+  if (stages || slot->revision!=revision || ui->undo_count!=undo ||
+      memcmp(original.puzzle,game->puzzle,sizeof(original.puzzle)) ||
+      memcmp(original.notes,game->notes,sizeof(original.notes)) ||
+      p->save_policy.dirty_mask!=scheduled.dirty_mask ||
+      p->save_policy.last_change_ms!=scheduled.last_change_ms ||
+      !persistence_flush(p) ||
+      profile_load_file(p->profile_path,&disk)!=STORE_OK ||
+      !profile_encoded_equal(&disk,&p->profile) ||
+      game_library_verify_retained_snapshot(p->profile_directory,slot)!=STORE_OK)
+    return false;
+  fprintf(stdout,"Retained input: 10 repeats, 0 input stages, 0 revision increments\n");
+  return true;
+}
+
 /* Run only on disposable profiles. Drive the same Home, modal and deferred
    handlers used by pointer, keyboard and semantic commands. */
 static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
@@ -2890,6 +2943,10 @@ static bool journey_pencil_smoke_case(Gfx *gfx,const Game *fixture,bool daily,
          game_attempt_id_equal(p->active_attempt_id,id) &&
          game.notes[cell]==original.value.session.game.notes[cell] &&
          ui.undo_count==original.value.undo_count && ui.redo_count==original.value.redo_count;
+      if (ok) {
+        stage="retained input persistence";
+        ok=retained_input_smoke(p,&game,&ui,gfx);
+      }
     }
   } else if (ok) {
     stage="discard has no archive or result";

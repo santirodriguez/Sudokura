@@ -305,10 +305,11 @@ static bool apply_player_input(Game*game,UI*ui,int row,int column,int value,bool
     .row=row,.column=column,.value=value
   };
   uint64_t action_ms=now_ms();
+  bool was_started=ui->attempt_started;
   AppActionOutcome outcome=app_apply_action(
       game,ui,action,app_clock_elapsed_s(ui,action_ms));
   bool changed=apply_action_outcome(ui,outcome,action_ms);
-  return changed || (action.kind==APP_ACTION_PLACE && ui->attempt_started);
+  return changed || (!was_started && ui->attempt_started);
 }
 
 static bool apply_history_action(Game*game,UI*ui,AppActionKind kind){
