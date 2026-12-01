@@ -2573,7 +2573,7 @@ static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
   if (games_browser.scanning || games_browser.selected>=games_browser.count ||
       !game_attempt_id_equal(games_browser.rows[games_browser.selected].entry.id,id))
     return false;
-  for (int attempt=0;attempt<2;++attempt) {
+  for (int attempt=0;attempt<3;++attempt) {
     if (games_browser_activate(p,game,ui,gfx) || !ui_modal.active ||
         ui_modal.request.action!=APP_MODAL_LOAD_KEEP) return false;
     ui_modal_select(attempt?2u:0u);
@@ -2582,8 +2582,20 @@ static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
           !profile_encoded_equal(&previous,&p->profile)) return false;
     } else {
       AppModalResult choice={0};
-      if (!ui_modal_take_result(&choice) ||
-          !games_browser_load_chosen(p,game,ui,gfx,&choice)) return false;
+      if (!ui_modal_take_result(&choice)) return false;
+      if (attempt==1) {
+        /* The selected row disappeared between consent and dispatch. */
+        size_t selected=games_browser.selected;
+        games_browser.selected=games_browser.count;
+        bool loaded=games_browser_load_chosen(p,game,ui,gfx,&choice);
+        games_browser.selected=selected;
+        ProfileData unchanged;
+        if (loaded || !profile_encoded_equal(&previous,&p->profile) ||
+            profile_load_file(p->profile_path,&unchanged)!=STORE_OK ||
+            !profile_encoded_equal(&previous,&unchanged)) return false;
+        continue;
+      }
+      if (!games_browser_load_chosen(p,game,ui,gfx,&choice)) return false;
       /* Deferred selection is one-shot even after the browser is closed. */
       if (games_browser_load_chosen(p,game,ui,gfx,&choice)) return false;
     }
