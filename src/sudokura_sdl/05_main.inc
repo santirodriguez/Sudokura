@@ -2576,7 +2576,7 @@ static bool journey_smoke_load_saved(Persistence *p,Game *game,UI *ui,
   finished.session.status=SESSION_INTERRUPTED;
   if (!game_library_make_exact(&terminal,terminal_id,1,&finished,true) ||
       game_library_save(p->profile_directory,&terminal)!=STORE_OK ||
-      !games_browser_open_focused(p,game,ui,gfx,terminal_id,false)) return false;
+      !games_browser_open_focused(p,game,ui,gfx,terminal_id,true)) return false;
   for (int i=0;i<16 && games_browser.scanning;++i)
     (void)games_browser_scan_pump(p,gfx);
   if (!games_browser_replay_selected(p,game,ui,gfx) ||
