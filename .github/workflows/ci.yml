@@ -561,9 +561,9 @@ jobs:
           (yes || true) | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" \
             "ndk;28.2.13676358" "cmake;3.22.1" "emulator" \
-            "system-images;android-35;google_apis_ps16k;x86_64"
+            "system-images;android-36;google_apis_ps16k;x86_64"
           mkdir -p android-runtime-output
-          cp "$ANDROID_HOME/system-images/android-35/google_apis_ps16k/x86_64/source.properties" android-runtime-output/image-source.properties
+          cp "$ANDROID_HOME/system-images/android-36/google_apis_ps16k/x86_64/source.properties" android-runtime-output/image-source.properties
           "$ANDROID_HOME/emulator/emulator" -version > android-runtime-output/emulator-version.txt
           python3 android/scripts/prepare_sources.py
           make assets
@@ -591,9 +591,9 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --force --name sudokura-16k --device pixel_2 \
             --path "$ANDROID_AVD_HOME/sudokura-16k.avd" \
-            --package "system-images;android-35;google_apis_ps16k;x86_64"
+            --package "system-images;android-36;google_apis_ps16k;x86_64"
           test -s "$ANDROID_AVD_HOME/sudokura-16k.avd/config.ini"
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' \
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' \
             "$ANDROID_AVD_HOME/sudokura-16k.avd" > "$ANDROID_AVD_HOME/sudokura-16k.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee android-runtime-output/avd-list.txt
           grep -Fxq sudokura-16k android-runtime-output/avd-list.txt
