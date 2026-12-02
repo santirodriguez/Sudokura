@@ -11,9 +11,10 @@ Sudokura 1.4.0 was the **first public Android distribution version** after priva
 
 | Variant | Application ID | Version | Intended use |
 | --- | --- | --- | --- |
-| Prototype debug | `org.sudokura.prototype.debug` | `1.4.1-prototype` / 2 | Separate test installation; ephemeral debug signer; no automatic migration |
+| Prototype debug | `org.sudokura.prototype.debug` | `1.4.2-prototype` / 3 | Separate test installation; ephemeral debug signer; no automatic migration |
 | Original published production | `org.cajapersonal.sudokura` | `1.4.0` / 1 | First public signed Android APK; historical baseline |
-| Production update candidate | `org.cajapersonal.sudokura` | `1.4.1` / 2 | Unsigned Gradle APK/AAB; original-key signed direct APK only after authorized manual GitHub Actions run |
+| Published maintenance update | `org.cajapersonal.sudokura` | `1.4.1` / 2 | Original-key signed GitHub APK |
+| Production update candidate | `org.cajapersonal.sudokura` | `1.4.2` / 3 | Unsigned Gradle APK/AAB for verification |
 
 The production ID was confirmed on November 3, 2026. The internal Java namespace remains independent of the application ID; retain the JNI class names. The production label is Sudokura. Prototype data is separate; no automatic migration or uninstall workaround is promised. Keep backup/device transfer excluded and preserve local progress.
 

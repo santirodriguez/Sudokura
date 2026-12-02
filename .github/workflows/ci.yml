@@ -54,6 +54,8 @@ jobs:
                   if os.environ['GITHUB_EVENT_NAME'] == 'pull_request'
                   else event.get('before'))
           changed = None
+          full_candidate = (os.environ['GITHUB_REF'] == 'refs/heads/release/1.4.2'
+                            and '[android-runtime]' in (event.get('head_commit') or {}).get('message', ''))
           if (isinstance(base, str) and len(base) == 40 and
                   set(base) <= set('0123456789abcdef') and set(base) != {'0'}):
               try:
@@ -70,7 +72,7 @@ jobs:
                    '.github/workflows/ci.yml',
                    '.github/workflows/android-preview.yml'}
           # A missing/new-branch base must build rather than silently skip.
-          build = changed is None or any(
+          build = full_candidate or changed is None or any(
               path.startswith(prefixes) or path in files for path in changed)
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
               stream.write(f'build={str(build).lower()}\n')
