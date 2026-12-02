@@ -4,13 +4,13 @@ A real Sudoku board is a better introduction than a wall of technical details. T
 
 [Back to Sudokura](../../README.md) · [What's new in 1.4.1](../RELEASE_NOTES_1.4.1.md) · [1.4.0 historical notes](../RELEASE_NOTES_1.4.0.md)
 
-## 1.4.2 candidate
+## Sudokura 1.4.2
 
-[Candidate changes](../RELEASE_NOTES_1.4.2.md) include Home and Daily labels. The phone gallery below records the original 1.4.0 captures.
+[Release notes](../RELEASE_NOTES_1.4.2.md) include Home and Daily labels. The phone gallery below records the original 1.4.0 captures.
 
 [![Daily board with pencil notes in Sudokura 1.4.2](sudokura-v1.4.2.png)](sudokura-v1.4.2.png)
 
-[Home with a resumable Daily](sudokura-v1.4.2-home.png). Both 1024 × 720 images show the Linux candidate running with a disposable profile and English dark-theme settings. They were captured from its SDL software renderer during ordinary gameplay.
+[Home with a resumable Daily](sudokura-v1.4.2-home.png). Both 1024 × 720 images show the Linux build running with a disposable profile and English dark-theme settings. They were captured from its SDL software renderer during ordinary gameplay.
 
 ## Visual reference for 1.4.1
 
