@@ -37,16 +37,14 @@ export SUDOKURA_TEST_FONT="$FONT"
 sdl_prefix=$(brew --prefix sdl2)
 ttf_prefix=$(brew --prefix sdl2_ttf)
 mixer_prefix=$(brew --prefix sdl2_mixer)
-export PKG_CONFIG_PATH="$sdl_prefix/lib/pkgconfig:$ttf_prefix/lib/pkgconfig:$mixer_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+readline_prefix=$(brew --prefix readline)
+export PKG_CONFIG_PATH="$readline_prefix/lib/pkgconfig:$sdl_prefix/lib/pkgconfig:$ttf_prefix/lib/pkgconfig:$mixer_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 for module in sdl2 SDL2_ttf SDL2_mixer; do
-  pkg-config --print-errors --cflags --libs "$module" || true
+  pkg-config --print-errors --cflags --libs "$module"
 done
-pkg-config --print-errors --cflags --libs sdl2 SDL2_ttf SDL2_mixer || true
-for header in "$sdl_prefix/include/SDL2/SDL.h" "$ttf_prefix/include/SDL2/SDL_ttf.h" "$mixer_prefix/include/SDL2/SDL_mixer.h"; do
-  ls -l "$header"
-done
-sdl_cflags="-I$sdl_prefix/include -I$sdl_prefix/include/SDL2 -I$ttf_prefix/include -I$mixer_prefix/include"
-sdl_libs="-L$sdl_prefix/lib -L$ttf_prefix/lib -L$mixer_prefix/lib -lSDL2 -lSDL2_ttf -lSDL2_mixer"
+# Some translation units use SDL2/foo.h, others use pkg-config's foo.h.
+sdl_cflags="$(pkg-config --cflags sdl2 SDL2_ttf SDL2_mixer) -I$sdl_prefix/include -I$ttf_prefix/include -I$mixer_prefix/include"
+sdl_libs=$(pkg-config --libs sdl2 SDL2_ttf SDL2_mixer)
 printf 'SDL compiler flags: %s\nSDL linker flags: %s\n' "$sdl_cflags" "$sdl_libs"
 make assets
 make clean

@@ -1,5 +1,8 @@
 # Android production releases: signing and safe updates
 
+**1.4.2 candidate.** The public Android lineage starts at 1.4.0/code 1 and 1.4.1/code 2. The proposed next code is 3. An internal installation at code 10400 needs a higher code for an in-place update. Store distribution remains deferred. See the [candidate notes](../docs/RELEASE_NOTES_1.4.2.md).
+
+
 Solving the Sudoku is the fun part. This page covers the equally important part: making sure you're installing the right APK and an update doesn't take your saved games with it.
 
 Sudokura 1.4.0 was the **first public Android distribution version** after private debug prototypes, using Android `versionCode 1`. Sudokura 1.4.1 is the next production update, with `versionCode 2` and the same original signing certificate; the maintainer tested an in-place install over 1.4.0 with previous saved games intact. Only [GitHub Releases](https://github.com/santirodriguez/Sudokura/releases) determines what is **actually published**. Internal signing, store submission, main-branch merge, tags and publication have separate approvals.

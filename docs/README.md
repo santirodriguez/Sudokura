@@ -6,6 +6,7 @@ Here for a quick download, a puzzle tip or the deeper technical details? You're 
 
 ## Start with the game
 
+- **[1.4.2 candidate notes](RELEASE_NOTES_1.4.2.md)** — keeping pencil progress, clearer Daily actions and fewer redundant saves.
 - **[What's new in v1.4.1](RELEASE_NOTES_1.4.1.md)** — safer Saved Games and Android updates that retain local progress.
 - **[See the real screenshots](images/README.md)** — the familiar desktop board and historical galleries.
 - **[Something not working?](REPORTING_ISSUES.md)** — report a bug, protect your saves or recover a game.

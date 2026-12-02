@@ -1,0 +1,1 @@
+1.4.2 — Pencil notes survive switching games. Continue and Daily identify the game or result you can open. Repeating a digit avoids an unnecessary save.

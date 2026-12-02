@@ -1,5 +1,8 @@
 # Sudokura: desktop evolution and Android release plan
 
+**1.4.2 candidate.** The public Android lineage starts at 1.4.0/code 1 and 1.4.1/code 2. The proposed next code is 3. An internal installation at code 10400 needs a higher code for an in-place update. Store distribution remains deferred. See the [candidate notes](RELEASE_NOTES_1.4.2.md).
+
+
 Status (2026-11-04): v1.4.0 implementation, signing and exact-source seven-file release-candidate bundle verified by cross-platform CI. This is a dated acceptance record, not a live publication indicator; see [GitHub Releases](https://github.com/santirodriguez/Sudokura/releases) for current public availability. F-Droid and Google Play are separate distribution channels.
 Reviewed: 2026-11-06 (unified-design screenshot/copy amendment; earlier release evidence remains dated).
 

@@ -7,14 +7,15 @@ import subprocess
 SHA_RE = re.compile(r'[0-9a-f]{40}')
 
 
-def signing_allowed(event, ref, source, event_commit, version, approved_source=''):
+def signing_allowed(event, ref, source, event_commit, version, approved_source='', *, actor):
     # A full source SHA binds one explicitly dispatched release-branch run.
     # Repository secrets remain usable by other privileged workflows; this
     # check is not a GitHub secret access boundary or an independent approval.
     return (
         event == 'workflow_dispatch'
-        and ref == 'refs/heads/release/1.4.1'
-        and version == '1.4.1'
+        and actor == 'santirodriguez'
+        and ref == 'refs/heads/release/1.4.2'
+        and version == '1.4.2'
         and isinstance(source, str)
         and SHA_RE.fullmatch(source) is not None
         and source == event_commit
@@ -38,7 +39,7 @@ def main():
         raise SystemExit('Invalid event SHA')
     event_commit = git('rev-parse', '--verify', event_sha + '^{commit}')
     approved_source = os.environ.get('SUDOKURA_APPROVED_SOURCE_SHA', '')
-    allowed = signing_allowed(event, ref, source, event_commit, version, approved_source)
+    allowed = signing_allowed(event, ref, source, event_commit, version, approved_source, actor=os.environ.get('GITHUB_ACTOR'))
     required = os.environ.get('REQUIRE_SIGNED') == 'true'
     if not allowed and (required or approved_source):
         raise SystemExit('Signing denied: manual event, trusted branch, version or source SHA mismatch')

@@ -1,5 +1,8 @@
 # Sudokura Android build
 
+**1.4.2 candidate.** The public Android lineage starts at 1.4.0/code 1 and 1.4.1/code 2. The proposed next code is 3. An internal installation at code 10400 needs a higher code for an in-place update. Store distribution remains deferred. See the [candidate notes](../docs/RELEASE_NOTES_1.4.2.md).
+
+
 The familiar Sudoku grid, now made for thumbs. Sudokura 1.4.1 keeps the Classic and dated Daily challenges, Your journey and shared desktop/phone interface introduced in 1.4.0, with safer Saved Games transitions. This page is for people building or testing the app; for a quick introduction, start with the [main README](../README.md).
 
 **Availability and compatibility:** 1.4.0 was the first public Android distribution version after private debug prototypes. The 1.4.1 signed internal update uses the same production identity and original app-signing certificate, now with Android versionCode 2. The maintainer confirmed upgrading directly over published 1.4.0 without uninstalling or losing earlier saved games. This is user-reported device acceptance, not evidence that 1.4.1 is published: check [GitHub Releases](https://github.com/santirodriguez/Sudokura/releases). Android 9+ ARM64 is required. Google Play and F-Droid are separate channels. For signing and safe updates, see [Android packaging](RELEASING.md); specialized unverified behavior is documented below.

@@ -1,5 +1,8 @@
 # Android store preparation: Google Play + F-Droid
 
+**1.4.2 candidate.** The public Android lineage starts at 1.4.0/code 1 and 1.4.1/code 2. The proposed next code is 3. An internal installation at code 10400 needs a higher code for an in-place update. Store distribution remains deferred. See the [candidate notes](RELEASE_NOTES_1.4.2.md).
+
+
 Status: **PREPARATION ONLY** (initial record 2026-11-05; release-context checkpoint 2026-11-10). Sudokura 1.4.0/code 1 was publicly released through GitHub. A 1.4.1/code 2 original-signed internal update has passed CI and maintainer-confirmed in-place upgrade testing, but this is not evidence of F-Droid or Google Play acceptance. See [GitHub Releases](https://github.com/santirodriguez/Sudokura/releases) for current public availability. This checklist is not authorization to merge, publish, upload, enroll keys or modify account access.
 
 ## Delivery strategy

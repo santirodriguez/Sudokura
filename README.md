@@ -12,7 +12,7 @@
   <a href="#download">Download</a> ·
   <a href="#pick-your-puzzle">Play your way</a> ·
   <a href="#see-the-board">Screenshots</a> ·
-  <a href="docs/RELEASE_NOTES_1.4.1.md">What's new in 1.4.1</a> ·
+  <a href="docs/RELEASE_NOTES_1.4.2.md">What's new in 1.4.2</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
 
@@ -31,7 +31,7 @@
   <sub>Follow signed Android releases through GitHub and Obtainium. Install updates over the existing app to retain your local games.</sub>
 </p>
 
-The download buttons open the **latest published GitHub release**, including its signed Android APK when available. See the [screenshot gallery](docs/images/README.md) and [1.4.1 release notes](docs/RELEASE_NOTES_1.4.1.md). GitHub Releases is the source of truth for what has actually been published.
+The download buttons open the **latest published GitHub release**, including its signed Android APK when available. See the [screenshot gallery](docs/images/README.md) and [1.4.2 candidate notes](docs/RELEASE_NOTES_1.4.2.md). GitHub Releases is the source of truth for what has actually been published.
 
 <details>
 <summary><strong>Which download should I choose?</strong></summary>
@@ -71,11 +71,11 @@ saved-game formats or the established recovery behavior.
 ## See the board
 
 <p align="center">
-  <a href="docs/images/sudokura-v1.4.1.png">
-    <img src="docs/images/sudokura-v1.4.1.png" alt="Authentic 1.4.0 Classic gameplay with entered numbers and Save controls, reused unchanged as the Sudokura 1.4.1 visual reference" width="900">
+  <a href="docs/images/sudokura-v1.4.2.png">
+    <img src="docs/images/sudokura-v1.4.2.png" alt="Sudokura 1.4.2 Daily board with entered digits and pencil notes" width="900">
   </a>
   <br>
-  <sub>The approved authentic 1.4.0 Linux gameplay capture is reused byte-for-byte as the 1.4.1 visual reference. This is not a new 1.4.1 capture.</sub>
+  <sub>A Daily game in Sudokura 1.4.2 on Linux, with three entered digits and two pencil notes.</sub>
 </p>
 
 ### Android phone gallery
