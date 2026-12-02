@@ -187,6 +187,7 @@ def run(args):
     resumed = wait_scene('resumed', lambda t: len(cells(t)) == 81)
     if board_values(resumed) != original_board:
         raise RuntimeError('Foregrounding did not restore the same board')
+    # Rotate only the disposable AVD and verify the UI after the configuration change.
     shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
     shell('settings', 'put', 'system', 'user_rotation', '1')
     time.sleep(3)
