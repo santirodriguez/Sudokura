@@ -10,6 +10,7 @@ label = sys.argv[3]
 entries = [f"label={label}", f"binary={binary}"]
 succeeded = False
 hard_failure = False
+timeout_seconds = 120
 
 for driver in ("offscreen", "dummy"):
     env = os.environ.copy()
@@ -17,7 +18,7 @@ for driver in ("offscreen", "dummy"):
         "SDL_VIDEODRIVER": driver,
         "SDL_RENDER_DRIVER": "software",
         "SDL_RENDER_VSYNC": "0",
-        "SDL_AUDIODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "sudokura-no-audio-device",
     })
     try:
         result = subprocess.run(
@@ -26,10 +27,12 @@ for driver in ("offscreen", "dummy"):
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            timeout=20,
+            timeout=timeout_seconds,
         )
-    except subprocess.TimeoutExpired:
-        entries.append(f"{driver}: timed out after 20 seconds on the headless GitHub runner")
+    except subprocess.TimeoutExpired as exc:
+        partial = (exc.stdout or b"") + (exc.stderr or b"")
+        entries.append(f"{driver}: timed out after {timeout_seconds} seconds\n"
+                       + partial.decode(errors="replace"))
         continue
 
     output = f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}".strip()
@@ -58,5 +61,5 @@ else:
 
 report.write_text("\n\n".join(entries) + "\n", encoding="utf-8")
 print(report.read_text(encoding="utf-8"))
-if hard_failure and not succeeded:
+if not succeeded:
     raise SystemExit(1)
