@@ -64,6 +64,7 @@ class StoreCaptureFlowTests(unittest.TestCase):
     def test_manual_capture_preflights_before_starting_emulator(self):
         workflow = (ROOT / '.github' / 'workflows' / 'android-store-screenshots.yml').read_text()
         self.assertIn('  workflow_dispatch:', workflow)
+        self.assertIn('if-no-files-found: error', workflow)
         self.assertNotIn('refs/heads/store-screenshots/', workflow)
         self.assertLess(workflow.index('test_store_capture_flow.py\' -v'),
                         workflow.index('avdmanager" create avd'))
