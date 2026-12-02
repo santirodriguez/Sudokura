@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       approved_source_sha:
-        description: Exact approved release/1.4.1 HEAD SHA (40 lowercase hex)
+        description: Exact approved release/1.4.2 HEAD SHA (40 lowercase hex)
         required: true
         type: string
 
@@ -35,10 +35,11 @@ jobs:
           [[ "$APPROVED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           test "$GITHUB_ACTOR" = santirodriguez
-          test "$GITHUB_REF" = refs/heads/release/1.4.1
+          test "$GITHUB_REF" = refs/heads/release/1.4.2
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$GITHUB_SHA" = "$APPROVED_SOURCE_SHA"
-          test "$(sh scripts/version.sh)" = 1.4.1
+          test "$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          test "$(sh scripts/version.sh)" = 1.4.2
       - id: version
         run: |
           echo "version=$(./scripts/version.sh)" >> "$GITHUB_OUTPUT"
@@ -79,6 +80,7 @@ jobs:
           python3 tests/test_signing_context.py
           python3 android/scripts/signing_context.py
           test "$(git rev-parse HEAD)" = "$SUDOKURA_SOURCE_COMMIT"
+          test "$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)" = "$SUDOKURA_SOURCE_COMMIT"
           python3 android/scripts/verify_signing_input.py \
             --directory android-production-output \
             --source-commit "$SUDOKURA_SOURCE_COMMIT" \

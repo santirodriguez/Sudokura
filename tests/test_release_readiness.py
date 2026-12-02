@@ -23,7 +23,7 @@ def macro(name):
 version = ".".join(str(macro("SUDOKURA_VERSION_" + part))
                    for part in ("MAJOR", "MINOR", "PATCH"))
 code = macro("SUDOKURA_VERSION_ANDROID_CODE")
-assert version == "1.4.1" and code == 2, (version, code)
+assert version == "1.4.2" and code == 3, (version, code)
 
 readme = read("README.md")
 changelog = read("CHANGELOG.md")
@@ -67,8 +67,12 @@ for name in names:
 historical_desktop = root / "docs/images/sudokura-v1.4.0.png"
 current_desktop = root / f"docs/images/sudokura-v{version}.png"
 assert historical_desktop.is_file() and current_desktop.is_file()
-# Version-specific canonical path uses only the approved, unchanged 1.4.0 pixels.
-assert current_desktop.read_bytes() == historical_desktop.read_bytes()
+for capture in (current_desktop, root / f"docs/images/sudokura-v{version}-home.png"):
+    header = capture.read_bytes()[:26]
+    assert header[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", header[16:24]) == (1024, 720)
+    assert header[24:26] == b"\x08\x02"
+    assert capture.read_bytes() != historical_desktop.read_bytes()
 assert f"docs/images/sudokura-v{version}.png" in readme
 assert f"sudokura-v{version}.png" in gallery
 

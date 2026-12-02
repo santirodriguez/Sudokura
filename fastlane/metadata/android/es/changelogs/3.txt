@@ -1,0 +1,1 @@
+1.4.2 — Las notas a lápiz se conservan al cambiar de partida. Continuar y Diario indican qué partida o resultado podés abrir. Repetir un dígito evita un guardado innecesario.

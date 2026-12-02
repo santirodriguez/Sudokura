@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.2]
+
+- Protect a pencil-only autosave when starting, loading or replaying another puzzle. Saving retains the exact notes and history. Discarding an unstarted puzzle leaves the results list intact.
+- Show which game Continue opens and distinguish today's Daily result from an older game. Screen readers describe visible duplicate digits in English, Spanish and Catalan.
+- Avoid rewriting the retained board for repeated entries, locked cells and repeated strict-mode rejections.
+
 ## [1.4.1]
 
 ### Safer saved games and history

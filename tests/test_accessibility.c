@@ -50,10 +50,11 @@ int main(void) {
     assert(strstr(label,"9") && strstr(label,"8"));
     assert(strstr(label,tr((Language)language,T_NOTES)));
     assert(strstr(label,tr((Language)language,T_A11Y_SELECTED)));
-    assert(strstr(label,tr((Language)language,T_CONFLICTS)));
+    assert(strstr(label,tr((Language)language,T_A11Y_DUPLICATE)));
+    assert(!strchr(label,'%'));
     accessibility_cell_label(label,(Language)language,0,0,7,true,0,false,false);
     assert(strstr(label,tr((Language)language,T_A11Y_GIVEN)));
-    assert(!strstr(label,tr((Language)language,T_CONFLICTS)));
+    assert(!strstr(label,tr((Language)language,T_A11Y_DUPLICATE)));
     assert(!strstr(label,tr((Language)language,T_NOTES)));
   }
   puts("Accessibility snapshot bounds, invalidation and action permissions passed");

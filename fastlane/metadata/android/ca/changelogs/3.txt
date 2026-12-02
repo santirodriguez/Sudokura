@@ -1,0 +1,1 @@
+1.4.2 — Les notes a llapis es conserven en canviar de partida. Continua i Diari indiquen quina partida o resultat pots obrir. Repetir un dígit evita un desament innecessari.
