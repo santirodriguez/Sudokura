@@ -154,7 +154,7 @@ jobs:
             mingw-w64-x86_64-SDL2_mixer
             mingw-w64-x86_64-ntldd-git
             mingw-w64-x86_64-ttf-dejavu
-            python
+            mingw-w64-x86_64-python
             make zip unzip
       - name: Fetch pinned Inno Setup
         shell: pwsh
