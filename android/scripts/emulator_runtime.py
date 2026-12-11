@@ -144,7 +144,11 @@ def run(args):
     shell('am', 'start', '-W', '-n', ACTIVITY)
     home = wait_scene('home', lambda t: find(t, 'Start new game') is not None)
     tap(find(home, 'Start new game'))
-    wait_scene('play', lambda t: len(cells(t)) == 81)
+    play = wait_scene('play', lambda t: len(cells(t)) == 81)
+    def board_values(tree):
+        return [node.get('content-desc').split('. Selected')[0] for node in cells(tree)]
+
+    original_board = board_values(play)
     (output / 'memory-playing.txt').write_text(shell('dumpsys', 'meminfo', PACKAGE))
     pid = shell('pidof', PACKAGE)
     if not re.fullmatch(r'[0-9]+', pid):
@@ -161,11 +165,29 @@ def run(args):
     shell('input', 'keyevent', 'KEYCODE_HOME')
     time.sleep(2)
     shell('am', 'start', '-W', '-n', ACTIVITY)
-    paused = wait_scene('paused-return', lambda t: find(t, 'Resume') is not None)
-    if cells(paused):
-        raise RuntimeError('Paused board exposes cells')
-    tap(find(paused, 'Resume'))
-    wait_scene('resumed', lambda t: len(cells(t)) == 81)
+    returned_pid = shell('pidof', PACKAGE)
+    if not re.fullmatch(r'[0-9]+', returned_pid):
+        raise RuntimeError('Missing game process after foregrounding')
+    if returned_pid == pid:
+        returned = wait_scene('paused-return', lambda t: find(t, 'Resume') is not None)
+        action = 'Resume'
+        lifecycle = 'warm_pause_resume'
+    else:
+        # Android may reclaim a background activity on this low-memory AVD.
+        # Accept only an observed system memory kill, never an application crash.
+        system_log = adb('logcat', '-d', '-s', 'lowmemorykiller')
+        if not re.search(r"Kill '" + re.escape(PACKAGE) + r"' \(" + pid + r"\)", system_log):
+            raise RuntimeError('Unexplained game process replacement')
+        returned = wait_scene('cold-return', lambda t: find(t, 'Continue normal game') is not None)
+        action = 'Continue normal game'
+        lifecycle = 'cold_restore_after_memory_kill'
+    if cells(returned):
+        raise RuntimeError('Covered or background board exposes cells')
+    tap(find(returned, action))
+    resumed = wait_scene('resumed', lambda t: len(cells(t)) == 81)
+    if board_values(resumed) != original_board:
+        raise RuntimeError('Foregrounding did not restore the same board')
+    # Rotate only the disposable AVD and verify the UI after the configuration change.
     shell('settings', 'put', 'system', 'accelerometer_rotation', '0')
     shell('settings', 'put', 'system', 'user_rotation', '1')
     time.sleep(3)
@@ -174,13 +196,15 @@ def run(args):
     if width <= height:
         raise RuntimeError('Emulator did not actually rotate to landscape')
     logs = adb('logcat', '-d', '--pid=' + pid)
+    if returned_pid != pid:
+        logs += adb('logcat', '-d', '--pid=' + returned_pid)
     (output / 'logcat.txt').write_text(logs)
     if re.search(r'FATAL EXCEPTION|Fatal signal|UnsatisfiedLinkError|dlopen failed', logs):
         raise RuntimeError('Runtime crash/linker failure in logcat')
     receipt = {'source_commit': args.source, 'apk_sha256': hashlib.sha256(args.apk.read_bytes()).hexdigest(),
                'abi': abi, 'page_size': int(page_size), 'compatibility_properties': compat,
                'native_libraries_loaded': mappings, 'memory_receipts': ['memory-before.txt', 'memory-playing.txt'], 'home_play_resume': 'PASS',
-               'rotation_smoke': 'PASS', 'production_arm64_acceptance': 'NOT_ESTABLISHED',
+               'background_return': lifecycle, 'rotation_smoke': 'PASS', 'production_arm64_acceptance': 'NOT_ESTABLISHED',
                'talkback_acceptance': 'NOT_ESTABLISHED'}
     (output / 'runtime.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps(receipt))

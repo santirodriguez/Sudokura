@@ -370,6 +370,42 @@ static void polish_home_context_button(
   if (focused && !disabled) draw_focus_ring(gfx->ren, rect, theme.sel_outline);
 }
 
+typedef struct {
+  TextKey resume, daily;
+  char resume_detail[128], daily_detail[128];
+} HomeLabels;
+
+static HomeLabels home_labels(const UI *ui) {
+  const AppResumeInfo *resume=&ui->normal_resume, *daily=&ui->daily_resume;
+  HomeLabels labels={.resume=T_CONTINUE,.daily=T_DAILY};
+  if (resume->can_continue) {
+    labels.resume=resume->daily ? T_CONTINUE_DAILY : T_CONTINUE_NORMAL;
+    unsigned long long sec=resume->elapsed_ms/1000u;
+    if (resume->daily)
+      snprintf(labels.resume_detail,sizeof(labels.resume_detail),"%04d-%02d-%02d · %02llu:%02llu",
+               resume->year,resume->month,resume->day,sec/60,sec%60);
+    else
+      snprintf(labels.resume_detail,sizeof(labels.resume_detail),"%s · %s · %02llu:%02llu",
+               tr(ui->language,mode_key(resume->mode)),difficulty_name(ui->language,resume->difficulty),sec/60,sec%60);
+  }
+  int year=0,month=0,day=0;
+  bool today=daily->present && local_date(&year,&month,&day) &&
+      daily->year==year && daily->month==month && daily->day==day;
+  if (daily_lookup_scanning) {
+    labels.daily=T_DAILY_CHECKING;
+    snprintf(labels.daily_detail,sizeof(labels.daily_detail),"%s",tr(ui->language,T_DAILY_CHECK_CANCEL));
+  } else if (daily->can_continue || (today && daily->completed)) {
+    labels.daily=daily->can_continue ? (today ? T_CONTINUE_DAILY : T_CHOOSE_DAILY) :
+                                      (daily->won ? T_DAILY_COMPLETE : T_DAILY_RESULT);
+    unsigned long long sec=daily->elapsed_ms/1000u;
+    snprintf(labels.daily_detail,sizeof(labels.daily_detail),"%04d-%02d-%02d · %s · %02llu:%02llu",
+             daily->year,daily->month,daily->day,difficulty_name(ui->language,daily->difficulty),sec/60,sec%60);
+  } else {
+    snprintf(labels.daily_detail,sizeof(labels.daily_detail),"%s · %s",tr(ui->language,T_CLASSIC),tr(ui->language,T_MEDIUM));
+  }
+  return labels;
+}
+
 static void polish_render_home(Gfx *gfx, UI *ui) {
   Theme theme = ui->dark_theme ? theme_dark() : theme_light();
   AppGeometry geometry;
@@ -447,53 +483,16 @@ static void polish_render_home(Gfx *gfx, UI *ui) {
                          sdl_rect(geometry.home_continue_label),
                          fonts.help, 10);
 
-  char normal_detail[128] = "";
-  if (ui->normal_resume.can_continue) {
-    unsigned long long total_s =
-        (unsigned long long)(ui->normal_resume.elapsed_ms / 1000u);
-    snprintf(normal_detail, sizeof normal_detail, "%s · %s · %02llu:%02llu",
-             tr(ui->language, mode_key(ui->normal_resume.mode)),
-             difficulty_name(ui->language, ui->normal_resume.difficulty),
-             total_s / 60u, total_s % 60u);
-  }
+  HomeLabels labels=home_labels(ui);
   SDL_Rect continue_rect = sdl_rect(geometry.home_primary[1]);
   polish_home_context_button(
       gfx, theme, continue_rect,
-      tr(ui->language, T_CONTINUE_NORMAL), normal_detail,
+      tr(ui->language, labels.resume), labels.resume_detail,
       normal_resumable, !normal_resumable,
       show_home_keyboard_focus && home_focus == HOME_FOCUS_CONTINUE, fonts.control);
 
-  const char *daily_label = tr(ui->language, T_DAILY);
-  char daily_detail[128] = "";
-  if (ui->daily_resume.can_continue) {
-    daily_label = tr(ui->language, T_CONTINUE_DAILY);
-    unsigned long long total_s =
-        (unsigned long long)(ui->daily_resume.elapsed_ms / 1000u);
-    snprintf(daily_detail, sizeof daily_detail,
-             "%04d-%02d-%02d · %s · %02llu:%02llu",
-             ui->daily_resume.year, ui->daily_resume.month,
-             ui->daily_resume.day,
-             difficulty_name(ui->language, ui->daily_resume.difficulty),
-             total_s / 60u, total_s % 60u);
-  } else if (ui->daily_resume.completed && ui->daily_resume.today) {
-    daily_label = tr(ui->language, T_DAILY_COMPLETE);
-    unsigned long long total_s =
-        (unsigned long long)(ui->daily_resume.elapsed_ms / 1000u);
-    snprintf(daily_detail, sizeof daily_detail,
-             "%04d-%02d-%02d · %02llu:%02llu",
-             ui->daily_resume.year, ui->daily_resume.month,
-             ui->daily_resume.day, total_s / 60u, total_s % 60u);
-  } else {
-    snprintf(daily_detail, sizeof daily_detail, "%s · %s",
-             tr(ui->language, T_CLASSIC), tr(ui->language, T_MEDIUM));
-  }
-  if (daily_lookup_scanning) {
-    daily_label = tr(ui->language, T_DAILY_CHECKING);
-    (void)snprintf(daily_detail, sizeof(daily_detail), "%s",
-                   tr(ui->language, T_DAILY_CHECK_CANCEL));
-  }
   polish_home_context_button(
-      gfx, theme, sdl_rect(geometry.home_primary[2]), daily_label, daily_detail,
+      gfx, theme, sdl_rect(geometry.home_primary[2]), tr(ui->language,labels.daily), labels.daily_detail,
       false, false, show_home_keyboard_focus && home_focus == HOME_FOCUS_DAILY, fonts.control);
 
   SDL_Rect library = home_collection_rect(&geometry,false);

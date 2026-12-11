@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the v1.4.1 manual release staging contract without credentials."""
+"""Exercise the v1.4.2 manual release staging contract without credentials."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -19,9 +19,9 @@ assert "\n  publish-release:\n" not in release
 assert "approved_source_sha:" in release
 assert "required: true" in release
 assert 'test "$GITHUB_ACTOR" = santirodriguez' in release
-assert 'test "$GITHUB_REF" = refs/heads/release/1.4.1' in release
+assert 'test "$GITHUB_REF" = refs/heads/release/1.4.2' in release
 assert 'test "$GITHUB_SHA" = "$APPROVED_SOURCE_SHA"' in release
-assert 'test "$(sh scripts/version.sh)" = 1.4.1' in release
+assert 'test "$(sh scripts/version.sh)" = 1.4.2' in release
 
 # Production keys are absent from the reusable Android and ordinary CI jobs.
 assert "  android-sign:" not in android

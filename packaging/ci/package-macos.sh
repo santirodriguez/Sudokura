@@ -32,9 +32,23 @@ test -f "$FONT"
 ./scripts/validate_font.py "$FONT"
 export SUDOKURA_TEST_FONT="$FONT"
 
+# Homebrew can install SDL2 compatibility and its extensions in separate
+# formula prefixes. Use the public headers and libraries of each formula.
+sdl_prefix=$(brew --prefix sdl2)
+ttf_prefix=$(brew --prefix sdl2_ttf)
+mixer_prefix=$(brew --prefix sdl2_mixer)
+readline_prefix=$(brew --prefix readline)
+export PKG_CONFIG_PATH="$readline_prefix/lib/pkgconfig:$sdl_prefix/lib/pkgconfig:$ttf_prefix/lib/pkgconfig:$mixer_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+for module in sdl2 SDL2_ttf SDL2_mixer; do
+  pkg-config --print-errors --cflags --libs "$module"
+done
+# Some translation units use SDL2/foo.h, others use pkg-config's foo.h.
+sdl_cflags="$(pkg-config --cflags sdl2 SDL2_ttf SDL2_mixer) -I$sdl_prefix/include -I$ttf_prefix/include -I$mixer_prefix/include"
+sdl_libs=$(pkg-config --libs sdl2 SDL2_ttf SDL2_mixer)
+printf 'SDL compiler flags: %s\nSDL linker flags: %s\n' "$sdl_cflags" "$sdl_libs"
 make assets
 make clean
-MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" make WERROR=-Werror test test-ui all
+MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" make WERROR=-Werror SDL_CFLAGS="$sdl_cflags" SDL_LIBS="$sdl_libs" test test-ui all
 
 FONT_LICENSE="$PWD/packaging/licenses/DejaVu-FONT-LICENSE.txt" \
 PREFIX=$(brew --prefix) ARCH="$ARCH" MIN_MACOS="$MIN_MACOS" \

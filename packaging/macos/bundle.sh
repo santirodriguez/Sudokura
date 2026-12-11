@@ -72,6 +72,8 @@ PY
 }
 
 queue=("$PREFIX/lib/libSDL2-2.0.0.dylib" "$PREFIX/lib/libSDL2_ttf-2.0.0.dylib" "$PREFIX/lib/libSDL2_mixer-2.0.0.dylib")
+# sdl2-compat opens this filename at runtime, so otool -L cannot discover it.
+queue+=("$(brew --prefix sdl3)/lib/libSDL3.dylib")
 index=0
 while (( index < ${#queue[@]} )); do
   src=${queue[$index]}

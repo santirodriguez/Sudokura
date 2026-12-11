@@ -13,7 +13,7 @@ assert 'SUDOKURA_APP_KEYSTORE_' not in preview
 assert 'SUDOKURA_SIGNING_ENV_' not in preview
 assert '  android-sign:' not in preview
 assert 'INCLUDE_ANDROID: "false"' in ci
-assert "github.base_ref == 'release/1.4.1'" in ci
+assert "github.base_ref == 'release/1.4.2'" in ci
 assert 'name: sudokura-android-unsigned-production' in preview
 assert 'name: sudokura-android-signed-github' not in preview
 assert 'source: ${{ steps.signing.outputs.source }}' in preview
@@ -48,9 +48,9 @@ assert 'environment:' not in signed
 
 # The source and actor gate runs before any potentially credential-bearing step.
 assert 'test "$GITHUB_ACTOR" = santirodriguez' in manual
-assert 'test "$GITHUB_REF" = refs/heads/release/1.4.1' in manual
+assert 'test "$GITHUB_REF" = refs/heads/release/1.4.2' in manual
 assert 'test "$GITHUB_SHA" = "$APPROVED_SOURCE_SHA"' in manual
-assert 'test "$(sh scripts/version.sh)" = 1.4.1' in manual
+assert 'test "$(sh scripts/version.sh)" = 1.4.2' in manual
 assert signed.index('Verify approved source and downloaded unsigned inputs') < signed.index(
     'Sign production APK with the original Sudokura app key')
 assert 'needs: [version, linux, linux-ubuntu24, linux-fedora44, windows, macos, android-sign]' in release

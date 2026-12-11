@@ -305,10 +305,11 @@ static bool apply_player_input(Game*game,UI*ui,int row,int column,int value,bool
     .row=row,.column=column,.value=value
   };
   uint64_t action_ms=now_ms();
+  bool was_started=ui->attempt_started;
   AppActionOutcome outcome=app_apply_action(
       game,ui,action,app_clock_elapsed_s(ui,action_ms));
   bool changed=apply_action_outcome(ui,outcome,action_ms);
-  return changed || (action.kind==APP_ACTION_PLACE && ui->attempt_started);
+  return changed || (!was_started && ui->attempt_started);
 }
 
 static bool apply_history_action(Game*game,UI*ui,AppActionKind kind){
@@ -449,6 +450,8 @@ static void resume_info_from_slot(AppResumeInfo*out,const ProfileSlot*slot,
   out->present=true;
   out->can_continue=session_can_continue_runtime(session);
   out->completed=session->status!=SESSION_ACTIVE;
+  out->daily=daily;
+  out->won=session->status==SESSION_WON;
   out->assisted=slot->value.assisted;
   out->mode=session->mode;
   out->difficulty=session->game.difficulty;
@@ -456,11 +459,6 @@ static void resume_info_from_slot(AppResumeInfo*out,const ProfileSlot*slot,
   out->year=session->daily_year;
   out->month=session->daily_month;
   out->day=session->daily_day;
-  if(daily){
-    int year=0,month=0,day=0;
-    out->today=local_date(&year,&month,&day)&&year==out->year&&
-               month==out->month&&day==out->day;
-  }
 }
 
 static bool journey_auto_daily(const Persistence *p) {
@@ -477,10 +475,7 @@ static void refresh_resume_info(Persistence*p,UI*ui){
   if(p&&p->enabled){
     resume_info_from_slot(&ui->normal_resume,&p->profile.normal,false);
     resume_info_from_slot(&ui->daily_resume,&p->profile.daily,true);
-    if (p->profile.daily.present && !p->profile.daily.value.explicitly_saved &&
-        p->profile.daily.value.session.status==SESSION_ACTIVE &&
-        (!p->profile.normal.present || p->profile.normal.value.explicitly_saved ||
-         p->profile.normal.value.session.status!=SESSION_ACTIVE))
+    if (journey_auto_daily(p))
       resume_info_from_slot(&ui->normal_resume,&p->profile.daily,true);
   }
   ui->has_session=ui->normal_resume.can_continue;
@@ -978,6 +973,19 @@ static bool stage_current_session(Persistence*p,const Game*game,UI*ui){
   return state.status==SESSION_ACTIVE || persistence_flush(p);
 }
 
+/* Pencil work is meaningful without starting a scored attempt. */
+static bool journey_slot_unsaved_active(const ProfileSlot *slot) {
+  return slot && slot->present && slot->value.session.status==SESSION_ACTIVE &&
+         !slot->value.explicitly_saved;
+}
+
+static bool journey_slot_needs_keep(const ProfileSlot *slot) {
+  return journey_slot_unsaved_active(slot) &&
+      (slot->value.started ||
+       session_has_meaningful_progress_runtime(&slot->value.session) ||
+       slot->value.undo_count || slot->value.redo_count);
+}
+
 /* Close the exact attempt only after its terminal archive is durable. A retry
    retains its own ID/parent; opening or browsing a board is not a failed attempt. */
 static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
@@ -985,8 +993,26 @@ static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
   ProfileSlot *slot=daily?&p->profile.daily:&p->profile.normal;
   if (!slot->present) return true;
   if (slot->value.session.status != SESSION_ACTIVE) return persistence_flush(p);
-  if (!slot->value.started) {
-    memset(slot,0,sizeof(*slot));
+  if (p->capture_failed || p->keep_pending_mask || !persistence_flush(p))
+    return false;
+  bool unstarted=!slot->value.started;
+  if (unstarted) {
+    /* Publish a cleared hot pointer only after the checked write. Neither
+       pencil work nor an untouched board is a scored Interrupted attempt. */
+    ProfileData previous=p->profile, candidate=previous;
+    memset(daily?&candidate.daily:&candidate.normal,0,sizeof(ProfileSlot));
+    if (profile_save_runtime_verified(p->profile_path,p->profile_backup_path,
+                                      &candidate)!=STORE_OK) {
+      /* On a failed rename acknowledgement, only restore recognized bytes.
+         The previous live snapshot remains available for a later Retry. */
+      (void)profile_restore_runtime_activation(p->profile_path,&previous,&candidate);
+      uint64_t failed_at=now_ms();
+      save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,failed_at);
+      save_policy_record_result(&p->save_policy,STORE_IO_ERROR,failed_at);
+      return false;
+    }
+    p->profile=candidate;
+    p->game_cache[daily?1:0].valid=false;
   } else {
     if (slot->revision==UINT64_MAX) return false;
     ProfileSlot terminal=*slot;
@@ -1017,6 +1043,7 @@ static bool journey_interrupt_slot(Persistence *p, UI *ui, bool daily) {
     ui->result=RES_INTERRUPTED;ui->session_open=false;
   }
   persistence_refresh_normal(p);refresh_resume_info(p,ui);
+  if (unstarted) return true;
   save_policy_mark(&p->save_policy,daily?SAVE_DIRTY_DAILY:SAVE_DIRTY_NORMAL,now_ms());
   return persistence_flush(p);
 }
